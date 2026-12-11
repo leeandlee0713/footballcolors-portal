@@ -14,7 +14,8 @@ code { font-size: 0.9em; color: var(--text-2); }
 /* 헤더와 탭 */
 .site-header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
 .header-row { display: flex; align-items: center; gap: 24px; min-height: var(--header-h); }
-.wordmark { font: 700 15px var(--font-num); letter-spacing: 0.04em; white-space: nowrap; }
+.wordmark { display: flex; align-items: center; gap: 8px; font: 700 15px var(--font-num); letter-spacing: 0.04em; white-space: nowrap; }
+.wordmark img { display: block; border-radius: 6px; }
 .wordmark span { color: var(--accent); }
 .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .tabs a { padding: 16px 12px; color: var(--text-2); text-decoration: none; white-space: nowrap; font-size: 15px; border-bottom: 2px solid transparent; }
