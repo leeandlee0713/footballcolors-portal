@@ -1,0 +1,6 @@
+node_modules
+.env*
+dist
+.DS_Store
+backup-*.json
+fc-portal-backup-*.json

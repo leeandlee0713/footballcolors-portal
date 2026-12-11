@@ -1,0 +1,139 @@
+{
+  "name": "주식회사 풋볼컬러스",
+  "nameEn": "Football Colors Inc.",
+  "ceo": "이중협",
+  "mission": "국내 유·청소년 축구 생태계의 정보 비대칭을 미디어·데이터·AI 기술로 혁신",
+  "northStar": {
+    "label": "90일 북극성 지표",
+    "goal": "유소년 클럽 유료 파일럿 수주",
+    "target": 3,
+    "detail": "더유스필드 제휴를 발판으로 한 유료 파일럿. 플랫폼 풋볼컬러스 유스 구단 프리미엄·360° 투어와 Touchline Studio 패키지."
+  },
+  "infraBudget": {
+    "monthlyLimit": 5000,
+    "category": "인프라",
+    "principle": "Cloudflare Workers + R2 + GitHub + Firebase 기반으로 월 5,000원 이내 운영"
+  },
+  "portfolio": [
+    {
+      "grade": "S",
+      "name": "풋볼컬러스 유스 (미디어)",
+      "role": "고객 접점·브랜드 신뢰",
+      "detail": "플랫폼 유입과 구단 접촉 확대"
+    },
+    {
+      "grade": "S",
+      "name": "플랫폼 풋볼컬러스 유스",
+      "role": "footballcolors2027.com",
+      "detail": "전국 유소년 팀 디렉터리, 360° 투어, 유료 파일럿 기반"
+    },
+    {
+      "grade": "A",
+      "name": "Touchline Studio",
+      "role": "경기 전술분석·영상편집 AI 툴",
+      "detail": "지도자 분석 시간 단축 실증"
+    },
+    {
+      "grade": "A",
+      "name": "FCR (Elo 랭킹)",
+      "role": "유소년·대학 순위 모델",
+      "detail": "토너먼트 가중치를 배제한 객관적 순위"
+    },
+    {
+      "grade": "B",
+      "name": "풋볼컬러스 DEEP",
+      "role": "전술 콘텐츠·코칭 지식",
+      "detail": "심층 전술 칼럼, 2D 숏폼, 코칭 지식 아카이브"
+    }
+  ],
+  "org": [
+    {
+      "no": "CEO",
+      "name": "이중협",
+      "title": "대표이사",
+      "model": "",
+      "mode": "",
+      "roles": ["최종 결정", "영업", "대외관계"]
+    },
+    {
+      "no": "01",
+      "name": "COO 총괄",
+      "title": "경영전략·BD실 총괄",
+      "model": "Claude",
+      "mode": "상시",
+      "roles": ["유료 파일럿 영업·제휴 설계", "레드팀", "예외 승격 검수"]
+    },
+    {
+      "no": "02",
+      "name": "서진우",
+      "title": "경영기획실 팀장",
+      "model": "Gemini",
+      "mode": "상시",
+      "roles": ["Google Workspace 연동 리서치", "B2B 제안서·IR", "재무·일정 기준 관리"]
+    },
+    {
+      "no": "03",
+      "name": "마테오",
+      "title": "미디어본부 리드",
+      "model": "Gemini",
+      "mode": "상시",
+      "roles": ["유스 웹매거진·SNS·뉴스레터", "DEEP 전술 콘텐츠"]
+    },
+    {
+      "no": "04",
+      "name": "이도현",
+      "title": "테크본부 PM",
+      "model": "Gemini",
+      "mode": "상시",
+      "roles": ["고객 문제 검증", "플랫폼·포털 UX/UI 디자인", "통합 이슈 작성"]
+    },
+    {
+      "no": "05",
+      "name": "강현우",
+      "title": "테크본부 리드",
+      "model": "GPT Codex",
+      "mode": "상시",
+      "roles": ["플랫폼 풋볼컬러스 유스·FCR·Touchline Studio 풀스택 개발", "배포"]
+    },
+    {
+      "no": "06",
+      "name": "기술 감사",
+      "title": "독립 코드 감사",
+      "model": "Claude",
+      "mode": "일회성",
+      "roles": ["로그인·권한·결제·DB", "FCR 공식", "재무 보안 관련 핵심 PR 감사"]
+    }
+  ],
+  "governance": [
+    {
+      "title": "개발 3트랙",
+      "items": [
+        "Track A: 단순 수정, AI 1개 (대표 → Codex)",
+        "Track B: 일반 기능, AI 2개 (이도현 → Codex)",
+        "Track C: 핵심·보안, AI 3개 (이도현 → Codex → Claude 일회성 감사 → 대표)"
+      ]
+    },
+    {
+      "title": "전결 3등급",
+      "items": ["Tier 1: 대표 필수", "Tier 2: 조건부 전결", "Tier 3: 즉시 실행", "예외 승격 6대 조건 적용"]
+    },
+    {
+      "title": "SSOT 4분할",
+      "items": ["Notion: 전사 운영", "Google Drive: 문서함", "GitHub: 코드", "AI 채팅방: 작업실"]
+    }
+  ],
+  "timeTargets": [
+    { "category": "플랫폼", "target": 30 },
+    { "category": "영업·제휴", "target": 25 },
+    { "category": "유스미디어", "target": 20 },
+    { "category": "Touchline", "target": 15 },
+    { "category": "FCR·DEEP", "target": 5 },
+    { "category": "경영·AI관리", "target": 5 }
+  ],
+  "options": {
+    "owners": ["이중협", "COO 총괄", "서진우", "마테오", "이도현", "강현우"],
+    "ledgerCategories": ["인프라", "파일럿매출", "B2B대행", "취재·교통", "AI구독료", "기타"],
+    "paymentMethods": ["카드", "계좌이체", "현금"],
+    "projects": ["플랫폼 풋볼컬러스 유스", "Touchline Studio", "유스미디어", "FCR", "DEEP", "전사공통"]
+  }
+}

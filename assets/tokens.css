@@ -1,0 +1,22 @@
+/* 디자인 토큰. 색·글꼴·간격은 여기서만 정의하고 site.css는 이 변수만 쓴다. */
+:root {
+  color-scheme: dark;
+  --bg: #0b0d10;
+  --surface: #13171e;
+  --surface-raised: #1a202b;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text: #f3f5f8;
+  --text-2: #9aa4b2;
+  --text-3: #647082;
+  --accent: #38efb3;
+  --accent-ink: #06231a;
+  --accent-2: #4f8cff;
+  --danger: #ff6b6b;
+  --font-body: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --font-num: "Space Grotesk", "Pretendard", system-ui, sans-serif;
+  --radius: 8px;
+  --gap: 16px;
+  --header-h: 56px;
+  --wrap: 1200px;
+}

@@ -1,0 +1,23 @@
+{
+  "note": "화면 확인용 가상 데이터입니다. 실제 일정이나 거래가 아닙니다.",
+  "pilotsWon": 0,
+  "schedules": [
+    { "id": "SCH-20261212-01", "title": "유스 웹매거진 12월 2주차 발행", "date": "2026-12-12", "time": "10:00", "category": "유스미디어", "owner": "마테오", "priority": "P1", "status": "doing", "notes": "샘플" },
+    { "id": "SCH-20261213-01", "title": "플랫폼 팀 디렉터리 검색 개선 배포", "date": "2026-12-13", "time": "", "category": "플랫폼", "owner": "강현우", "priority": "P1", "status": "todo", "notes": "샘플" },
+    { "id": "SCH-20261216-01", "title": "Touchline Studio 지도자 시연", "date": "2026-12-16", "time": "16:00", "category": "Touchline", "owner": "이중협", "priority": "P1", "status": "todo", "notes": "샘플" },
+    { "id": "SCH-20261218-01", "title": "더유스필드 파일럿 미팅", "date": "2026-12-18", "time": "14:00", "category": "영업·제휴", "owner": "이중협", "priority": "P0", "status": "todo", "notes": "샘플" },
+    { "id": "SCH-20261222-01", "title": "12월 재정장부 마감", "date": "2026-12-22", "time": "", "category": "경영·AI관리", "owner": "서진우", "priority": "P2", "status": "todo", "notes": "샘플" }
+  ],
+  "ledger": [
+    { "id": "FIN-202610-001", "date": "2026-10-05", "type": "expense", "category": "AI구독료", "item": "AI 구독료", "amount": 30000, "paymentMethod": "카드", "project": "전사공통", "memo": "샘플" },
+    { "id": "FIN-202610-002", "date": "2026-10-20", "type": "income", "category": "B2B대행", "item": "콘텐츠 제작 대행", "amount": 200000, "paymentMethod": "계좌이체", "project": "유스미디어", "memo": "샘플" },
+    { "id": "FIN-202611-001", "date": "2026-11-01", "type": "expense", "category": "인프라", "item": "도메인 월 환산", "amount": 1300, "paymentMethod": "카드", "project": "플랫폼 풋볼컬러스 유스", "memo": "샘플" },
+    { "id": "FIN-202611-002", "date": "2026-11-05", "type": "expense", "category": "AI구독료", "item": "AI 구독료", "amount": 30000, "paymentMethod": "카드", "project": "전사공통", "memo": "샘플" },
+    { "id": "FIN-202611-003", "date": "2026-11-14", "type": "expense", "category": "취재·교통", "item": "대회 취재 교통비", "amount": 42000, "paymentMethod": "카드", "project": "유스미디어", "memo": "샘플" },
+    { "id": "FIN-202612-001", "date": "2026-12-01", "type": "expense", "category": "인프라", "item": "도메인 월 환산", "amount": 1300, "paymentMethod": "카드", "project": "플랫폼 풋볼컬러스 유스", "memo": "샘플" },
+    { "id": "FIN-202612-002", "date": "2026-12-03", "type": "expense", "category": "인프라", "item": "스토리지 사용료", "amount": 900, "paymentMethod": "카드", "project": "플랫폼 풋볼컬러스 유스", "memo": "샘플" },
+    { "id": "FIN-202612-003", "date": "2026-12-05", "type": "expense", "category": "AI구독료", "item": "AI 구독료", "amount": 30000, "paymentMethod": "카드", "project": "전사공통", "memo": "샘플" },
+    { "id": "FIN-202612-004", "date": "2026-12-08", "type": "income", "category": "B2B대행", "item": "콘텐츠 제작 대행", "amount": 150000, "paymentMethod": "계좌이체", "project": "유스미디어", "memo": "샘플" },
+    { "id": "FIN-202612-005", "date": "2026-12-10", "type": "expense", "category": "취재·교통", "item": "구단 방문 교통비", "amount": 18000, "paymentMethod": "현금", "project": "플랫폼 풋볼컬러스 유스", "memo": "샘플" }
+  ]
+}
