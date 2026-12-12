@@ -285,6 +285,7 @@ aside h2,.local{display:none}.canvas{padding:22px 4vw 72px}.lane{min-height:160p
 .chief b{font-size:21px;line-height:1.2}.chief small,.chief-panel a{color:white}
 .chief strong,.chief-link strong{font-size:14px;color:var(--lime);font-weight:750}
 .chief-role{font-size:13px;font-weight:650}
+.chief-scope{font-size:13px;line-height:1.5;color:#e8ebff;word-break:keep-all}
 .chief:hover strong,.chief-link:hover strong{text-decoration:underline;text-underline-offset:4px}
 .chief-link{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin-bottom:16px;background:#141526;padding:12px 20px}
 .chief-link span{font-size:14px}.chief-link strong{margin-left:auto}

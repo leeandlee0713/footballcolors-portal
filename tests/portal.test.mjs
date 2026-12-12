@@ -53,6 +53,8 @@ test('the COO reviews direct reports without adding a department or a second app
  const tasks=[0,1,3].map(stage=>({title:'내부 보고',date:today,id:'finance-'+stage,stage,team:4,worker:0,flow:'specialist',log:[],replies:[],amount:0}));
  assert.equal(taskStaff(direct,tasks[0]),p);
  assert.equal(taskStaff(direct,tasks[1]).name,'한지훈');
+ assert.equal(taskStaff(direct,tasks[1]).model,'GPT');
+ assert.match(taskStaff(direct,tasks[1]).roles,/법무·준법 관리/);
  assert.deepEqual(taskRoute(direct,tasks[0]),[0,1,3,4]);
  assert.deepEqual(taskRoute(direct,{...tasks[0],delegated:true}),[0,1,4]);
  store.workspace({tasks});const data=store.exportAll();store.clear();store.restoreAll(data);
@@ -130,8 +132,14 @@ test('the current stage determines workload for all specialists, including revie
 test('operations lead, workload distribution and briefing privacy',async()=>{
  const company=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
  const chief=company.executive;
- assert.equal(chief.name,'한지훈');assert.equal(chief.gender,'남');assert.equal(chief.model,'Claude');
+ assert.equal(chief.name,'한지훈');assert.equal(chief.gender,'남');assert.equal(chief.model,'GPT');
  assert(company.options.owners.includes(chief.name));
+ assert.match(chief.scope,/법무·준법 관리/);
+ const prompt=briefing(dailyPlan({tasks:[],schedules:[],docs:[],deals:[]},company,'2026-12-13'),company);
+ assert.match(prompt,/한지훈.*GPT/);
+ assert.match(prompt,/법률 위험 사전 검토/);
+ assert.match(prompt,/외부 변호사/);
+ assert.match(prompt,/적법성을 단정하거나/);
  const date='2026-12-12';
  const task={date:'2026-12-09',title:'비공개 업무',team:2,worker:2,stage:0};
  const meeting={date,owner:company.ceo,time:'12:30',title:'비공개 약속',notes:'개인 메모',status:'todo'};

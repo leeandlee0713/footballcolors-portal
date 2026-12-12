@@ -685,7 +685,7 @@ document.addEventListener("input", (ev) => {
 
 /* ── 라우팅과 렌더 ──────────────────────────────────────── */
 
-import { assignmentUnits, dailyPlan, briefing, taskStaff, taskStep, roleInstructions, taskRoute, workerIndex, intakeIndex } from "./operations.mjs?v=direct1";
+import { assignmentUnits, dailyPlan, briefing, taskStaff, taskStep, roleInstructions, taskRoute, workerIndex, intakeIndex } from "./operations.mjs?v=coogpt1";
 const modules=[
  ["dashboard","대시보드","오늘 할 일","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
  ["tasks","업무 보드","일 나누기","M3 4h18v16H3zM8 4v16m6-16v16"],
@@ -777,7 +777,7 @@ function pick(key,list,all){
 function summary(){
  const {tasks,deals,docs,schedules}=store.state;
  const soon=[...tasks.filter(x=>x.stage<4).map(x=>['tasks',x]),...deals.filter(x=>x.stage<4).map(x=>['deals',x]),...docs.filter(x=>x.stage===1).map(x=>['docs',x])].sort((a,b)=>a[1].date.localeCompare(b[1].date));
- return `<a class="chief-link" href="${link('operations')}"><b>${alt('전사 운영실','일을 나눠 볼까요?')}</b><span>한지훈 운영부사장 · Claude</span><strong>${alt('일정 확인 및 업무 배분','일 나누기')} ↗</strong></a><div class="quick">${[['tasks',tasks.filter(x=>x.stage<4).length,'진행 업무','남은 일'],['docs',docs.filter(x=>x.stage===1).length,'결재 대기','허락 기다리는 일'],['deals',deals.filter(x=>x.stage<4).length,'영업 진행','대화 중인 팀'],['schedule',schedules.filter(x=>x.date===today).length,'오늘 일정','오늘 약속']].map(([id,n,a,b])=>`<a href="${link(id)}"><span>${alt(a,b)} ↗</span><strong>${n}</strong></a>`).join('')}</div>
+ return `<a class="chief-link" href="${link('operations')}"><b>${alt('전사 운영실','일을 나눠 볼까요?')}</b><span>${esc(company.executive.name)} 운영부사장 · ${esc(company.executive.model)}</span><strong>${alt('일정 확인 및 업무 배분','일 나누기')} ↗</strong></a><div class="quick">${[['tasks',tasks.filter(x=>x.stage<4).length,'진행 업무','남은 일'],['docs',docs.filter(x=>x.stage===1).length,'결재 대기','허락 기다리는 일'],['deals',deals.filter(x=>x.stage<4).length,'영업 진행','대화 중인 팀'],['schedule',schedules.filter(x=>x.date===today).length,'오늘 일정','오늘 약속']].map(([id,n,a,b])=>`<a href="${link(id)}"><span>${alt(a,b)} ↗</span><strong>${n}</strong></a>`).join('')}</div>
  <section class="focus"><div class="section-head"><h2>${alt('우선 확인할 일','어떤 일부터 할까요?')}</h2>${fresh('tasks')}</div>
  ${soon.slice(0,5).map(([k,r])=>`<button data-do="detail" data-id="${esc(r.id)}" data-k="${k}" class="line"><span>${stateName(k,r.stage)}</span><b>${esc(r.title)}</b><span class="${r.date<today?'late':''}">${esc(r.date)}</span></button>`).join('')||empty(alt('업무나 상담, 결재 요청을 등록하면 기한이 빠른 순으로 표시합니다.','아직 할 일이 없어요. 위의 버튼으로 첫 번째 일을 적어 보세요.'))}</section>`;
 }
@@ -787,6 +787,7 @@ function cooCard(){
    <span class="chief-role">${p.model} · ${alt('운영부사장','대표를 돕는 부사장')}</span>
    <b>${p.name}<small>${p.gender} · ${p.age}세</small></b>
    <span>${alt(p.title,'대표의 약속을 살피고 네 부서에 일을 나눠 줘요.')}</span>
+   <span class="chief-scope">${esc(alt(p.scope,'예산과 계약, 사진·영상 사용 조건을 살펴요.'))}</span>
    <strong>${alt('전사 운영실 열기','오늘 일 나누기')} ↗</strong>
  </a>`
 }
@@ -798,10 +799,11 @@ function operations(){
  const queue=(r,k,who)=>`<button class="line" data-do="detail" data-k="${k}" data-id="${esc(r.id)}"><span>${esc(who)}</span><b>${esc(r.title)}</b><span class="${r.date<today?'late':''}">${esc(r.date)}</span></button>`;
  return `<div class="chief-panel">
    <div><a href="${link('org')}">← ${label('org')}</a>
-   <h2>${p.name} 운영부사장</h2><p>Claude · ${p.gender} · ${p.age}세 · 가상 인물</p></div>
+   <h2>${p.name} 운영부사장</h2><p>${esc(p.model)} · ${p.gender} · ${p.age}세 · 가상 인물</p></div>
    <div><b>${alt(p.title,'대표와 네 부서 사이에서 일해요.')}</b>
-   <p>${alt('대표가 정한 목표에 따라 네 부서의 업무를 조율하고 직속 정수빈 대리의 예산·손익 보고를 검토합니다. 계약, 지출 승인, 외부 발표, 제품 출시는 이중협 대표가 결정합니다.','정수빈 대리가 정리한 회사 돈의 흐름을 살펴요. 기사 준비는 유스본부에, 팀 찾기 화면 수정은 웹개발·운영팀에 맡겨요. 중요한 결정은 대표가 해요.')}</p>
-   ${operate('brief',alt('Claude 운영 요청문 만들기','한지훈에게 부탁할 말 보기'))}</div>
+   <p>${alt('네 부서의 업무를 조율하고 정수빈 대리의 예산·손익 보고를 검토합니다. 계약, 지출, 대외 발표와 제품 출시는 이중협 대표가 결정합니다.','네 부서의 일을 나누고 정수빈 대리가 정리한 회사 돈의 흐름을 살펴요. 중요한 결정은 대표가 해요.')}</p>
+   <p>${alt('법무·준법 관리도 맡아 계약 조건과 개인정보·저작권·초상권을 사전 점검합니다. 법률 판단이 필요한 사안은 외부 변호사에게 문의할 내용을 정리해 대표에게 보고합니다.','계약이나 사진·영상을 쓰기 전에 지킬 조건을 살펴요. 법률 판단이 필요하면 변호사에게 물어볼 내용을 정리해요.')}</p>
+   ${operate('brief',alt(esc(p.model)+' 운영 요청문 만들기',esc(p.name)+'에게 부탁할 말 보기'))}</div>
  </div>
  <p class="note">${notice}</p>
  <div class="split-ops">
@@ -836,7 +838,8 @@ function operations(){
 }
 function briefDialog(){
  const plan=dailyPlan(store.state,company,today);
- openPanel('한지훈 · Claude',`<p>전사 일정과 업무를 조율하기 위한 요청문입니다. 내용을 확인한 뒤 Claude에 직접 붙여넣으세요.</p>
+ const {name,model}=company.executive;
+ openPanel(name+' · '+model,`<p>전사 업무를 조율하고 법률 위험을 사전 점검하는 요청문입니다. 내용을 확인한 뒤 ${esc(model)}에 직접 붙여넣으세요.</p>
  <label><input type="checkbox" name="titles"> 업무·결재 제목 포함</label>
  <p class="small">개인 일정의 제목·메모, 거래처명과 장부 내역은 가져오지 않습니다. 선택한 제목에 민감한 내용이 없는지 확인하세요.</p>
  <textarea aria-label="운영 요청문" rows="13" id="coo-copy" readonly></textarea>
@@ -1353,7 +1356,7 @@ $('#tabs').onkeydown=e=>{
 
 async function start() {
   try {
-    const res = await fetch('data/company.json?v=direct1');
+    const res = await fetch('data/company.json?v=coogpt1');
     if (!res.ok) throw new Error(String(res.status));
     company = await res.json();
     workUnits = assignmentUnits(company);

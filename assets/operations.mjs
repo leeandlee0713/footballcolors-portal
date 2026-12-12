@@ -81,7 +81,8 @@ export function briefing(plan,company,withTitles=false){
   const coo=company.executive;
   const lines=[
     `풋볼컬러스 · ${date} 전사 운영 회의`,
-    `당신은 대표 직속 ${coo.title} ${coo.name}입니다. 대표의 시간을 보호하고 부서 간 실행 순서를 조율하세요.`,
+    `당신은 대표 직속 ${coo.title} ${coo.name}(${coo.model})입니다. 대표의 시간을 보호하고 부서 간 실행 순서를 조율하세요.`,
+    `담당 업무 — ${coo.roles.join(', ')}`,
     `대표의 오늘 남은 일정 ${meetings.length}건. 시작 시각만 제공하며 이동 시간과 종료 시각은 확인이 필요합니다.`,
     ...meetings.map(r=>`- ${r.time||'시간 미정'}${r.conflict?' (동시 시작)':''}`),
     '부서별 진행 상황',
@@ -94,8 +95,9 @@ export function briefing(plan,company,withTitles=false){
     '1. 우선 처리할 일과 순서를 정한 근거를 세 건 이내로 제안하세요.',
     '2. 업무량보다 전문 분야를 우선하고 한 업무에 한 명의 실행 담당자를 정하세요. 담당자, 검토자, 다음 행동과 기한을 제안하세요.',
     ...groups.map(({unit:u}) => u.name+' — '+u.staff.map(p=>p.name+'('+p.specialty+')').join(', ')),
-    ...company.governance.filter(g=>['경영관리','구단 도입','콘텐츠 공개','경기 기록 정정','웹과 제품'].includes(g.title)).flatMap(g=>g.items),
+    ...company.governance.filter(g=>['경영관리','법무·준법 관리','구단 도입','콘텐츠 공개','경기 기록 정정','웹과 제품'].includes(g.title)).flatMap(g=>g.items),
     '3. 대표가 직접 결정할 계약, 예산, 공개, 출시 등과 추가 확인 사항은 분리하세요. 일반 업무에 중복 결재를 추가하지 마세요.',
+    '4. 관련 사안이 있으면 계약 조건, 미성년자 개인정보, 촬영·게시와 AI 학습에 필요한 권리 범위를 구분해 점검하세요. 자료가 부족하면 확인할 항목과 외부 변호사에게 물을 질문을 정리하세요. 적법성을 단정하거나 자문을 받았다고 가정하지 마세요.',
     '등록 정보만 근거로 쓰고, 실행하지 않은 일은 제안으로 표시하세요. 외부 발송과 비용 집행은 금지합니다.'
   ];
   return lines.join('\n');
