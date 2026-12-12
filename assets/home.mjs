@@ -20,7 +20,7 @@ function line(word,y,x) {
 export const lettering=`<svg viewBox="0 0 545 208" fill="currentColor" aria-hidden="true">${line("FOOTBALL",1,26)}${line("COLORS",106,14)}
 <g transform="translate(468 155) rotate(13)" fill="#1435ff">${[0,45,90,135].map(n=>`<rect x="-10" y="-49" width="20" height="98" transform="rotate(${n})"/>`).join('')}</g></svg>`
 const base="https://footballcolors2027.com/";
-const tones = ['#c8ff00','#ffacda','#8bb7ff','#c3a1ff','#ff996d','#8ae9d5'];
+const tones = ['#c8ff00','#ffacda','#c3a1ff','#8bb7ff'];
 export function toolList(groups,esc) {
   return `<div class="tool-list">${groups.map(group=>`<div class="tool-group"><h3>${esc(group.name)}</h3><dl>${group.tools.map(([name,role])=>`<div><dt>${esc(name)}</dt><dd>${esc(role)}</dd></div>`).join('')}</dl></div>`).join('')}</div>`;
 }
@@ -29,8 +29,9 @@ function businessRow(p,i,esc) {
  return `<details id="biz-${i}" style="--tone:${tones[i]}" ${!i?'open':''}>
   <summary><span>0${i+1}</span><b>${esc(p.name)}</b><em>${esc(p.type)}</em><i></i></summary>
   <div><h3>${esc(p.role)}</h3><p>${esc(p.detail)}</p>
+  ${p.products?`<dl class="tech-products">${p.products.map(([name,what])=>`<div><dt>${esc(name)}</dt><dd>${esc(what)}</dd></div>`).join("")}</dl>`:""}
   <p class="biz-tools"><strong>사용 도구</strong>${p.tools.map(esc).join(' · ')}</p>
-  ${links?`<nav class="biz-links" aria-label="유스 플랫폼 메뉴">${links}</nav>`:''}</div>
+  ${links?`<nav class="biz-links" aria-label="풋볼컬러스 유스 메뉴">${links}</nav>`:''}</div>
  </details>`;
 }
 const star='<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M16 0Q17 15 32 16Q17 17 16 32Q15 17 0 16Q15 15 16 0"/></svg>';
@@ -41,7 +42,7 @@ return `<div class="public">
  <h1 aria-label="Football Colors">${lettering}</h1>
  <p>유·청소년 축구 현장을 취재하고, 경기를 분석합니다.<br>코치와 선수를 위한 훈련 자료와 영상 도구를 만듭니다.</p>
  <div class="calls"><button class="pill dark" data-jump="business">사업 둘러보기 <span>↓</span></button>
- <a class="pill outline" href="${base}#about" target="_blank" rel="noopener">유스 플랫폼 <span>↗</span></a></div></div>
+ <a class="pill outline" href="${base}#about" target="_blank" rel="noopener">풋볼컬러스 유스 <span>↗</span></a></div></div>
  <img class="kick" src="./assets/kick.webp" width="1254" height="1254" alt="파란 유니폼을 입고 공을 차는 10번 선수 일러스트" fetchpriority="high">
 </section>
 <nav class="band" aria-label="사업 바로가기">${portfolio.map(({short},k)=>`<button data-business="${k}">${star}${esc(short)}</button>`).join('')}${star}</nav>
@@ -49,7 +50,7 @@ return `<div class="public">
 <h2>우리의 출발점</h2>
 <div><h3>한 경기가 끝나면<br>무엇이 남을까?</h3>
 <p>선수는 자신의 플레이를 다시 보고 싶어 합니다. 코치는 실점 직전 수비 라인이 왜 벌어졌는지, 다음 훈련에서 무엇을 바꿀지 고민합니다.</p>
-<p>풋볼컬러스는 경기 결과와 현장의 목소리를 기록합니다. DEEP 코치 사단은 한 장면에서 훈련 과제를 찾고, 개발팀은 선수와 코치가 필요한 장면을 쉽게 찾도록 영상 도구를 만듭니다.</p></div></section>
+<p>풋볼컬러스 유스는 경기 결과를 웹사이트와 SNS에 전하고, 유스풋볼 매거진은 선수와 지도자의 목소리를 담습니다. 풋볼컬러스 DEEP은 경기 장면을 훈련 가이드로 풀어내고, 풋볼컬러스 TECH는 그 장면을 찾아 분석하고 편집할 도구를 만듭니다.</p></div></section>
 <section class="business" id="business"><h2>사업과 역할 <sup>${String(portfolio.length).padStart(2,'0')}</sup><button class="tools-jump" data-jump="tools">사용 도구 ↓</button></h2>
 ${portfolio.map((p,i)=>businessRow(p,i,esc)).join('')}
 </section>

@@ -1,3 +1,4 @@
+import { mountLexicon } from "./lexicon.mjs?v=lex1";
 import {
   FIELD_LABELS,
   STATUS_LABELS,
@@ -19,7 +20,7 @@ import {
 } from "./core.mjs";
 import { createStore } from "./store.mjs";
 
-import { homepage, toolList } from "./home.mjs?v=six1";
+import { homepage, toolList } from "./home.mjs?v=four1";
 import { vault } from "./vault.mjs";
 import { STORAGE_KEY } from "./store.mjs";
 import { idIssuers, normalizeLedger } from "./core.mjs";
@@ -487,7 +488,7 @@ function openImport(kind) {
   const example =
     kind === "schedules"
       ? "| 제목 | 날짜 | 시간 | 분류 | 담당 | 우선순위 | 상태 | 메모 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 파일럿 미팅 | 2026-12-18 | 14:00 | 영업·제휴 | 이중협 | P0 | 예정 | |"
-      : "날짜,구분,분류,항목,금액,결제수단,프로젝트,메모\n2026-12-01,지출,인프라,도메인 월 환산,1300,카드,풋볼컬러스 유스 플랫폼,";
+      : "날짜,구분,분류,항목,금액,결제수단,프로젝트,메모\n2026-12-01,지출,인프라,도메인 월 환산,1300,카드,풋볼컬러스 유스,";
   const dlg = $("#import-dialog");
   dlg.innerHTML = `<form method="dialog">
     <h2>${KIND_LABELS[kind]} 붙여넣어 가져오기</h2>
@@ -694,7 +695,7 @@ const modules=[
  ["deals","영업 · CRM","함께할 팀 찾기","M3 4h18v12H9l-6 5zM7 8h10m-10 4h7"],
  ["org","조직도 · 운영","누가 도와줄까?","M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4m-7 4v-4h14v4"],
  ["tools","사용 도구","쓰는 도구","M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 11v3h4v-3"],
- ["manual","실무 사전","낱말 찾기","M12 6Q6 3 2 5v15q6-2 10 0 6-2 10 0V5q-6-2-10 1v14"],
+ ["manual","경영·실무사전","경영·실무사전","M12 6Q6 3 2 5v15q6-2 10 0 6-2 10 0V5q-6-2-10 1v14"],
  ["data","보관 · 백업","기록 보관하기","M3 3h18v5H3zM5 8v13h14V8m-9 5h4"]
 ];
 const helpers={
@@ -707,7 +708,7 @@ const helpers={
  deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
  org:'한지훈 부사장이 네 팀에 일을 나눠 줘요. Gemini가 재료를 모으면 GPT가 만들고 Claude가 다시 살펴봐요. 중요한 일은 중협 대표가 결정해요.',
  tools:'업무별로 어떤 도구를 쓰는지 살펴보세요. 사업 이름 옆에서 그 일을 맡을 팀을 찾을 수 있어요.',
- manual:'어려운 회사 말을 쉬운 말과 축구 이야기로 풀었어요. 궁금한 낱말을 눌러 보세요.',
+ manual:'처음이라면 첫 단원부터 읽고 퀴즈를 풀어 보세요. 모르는 말은 검색하거나 A–Z에서 영문 첫 글자로 찾을 수 있어요.',
  data:'백업에는 브라우저 기록만 들어가요. 노션 기록은 따로 보관돼요. 다른 기기로 옮기려면 파일로 저장해 두세요. 비밀번호를 정하면 남이 내 기록을 읽기 어려워져요.'
 };
 const glossary=[
@@ -833,17 +834,15 @@ function briefDialog(){
 }
 
 // Group old labels for display and filtering, keeping original stored records intact.
+const legacyProjects=new Map([
+ ...['SPOT','FCR','유스미디어','플랫폼 풋볼컬러스 유스','풋볼컬러스 유스 플랫폼','풋볼컬러스 유스 (미디어)','SPOT · 풋볼컬러스 유스','FCR (Elo 랭킹)','플랫폼'].map(s=>[s,'풋볼컬러스 유스']),
+ ...['DEEP','마스터클래스','FCR·DEEP'].map(s=>[s,'풋볼컬러스 DEEP']),
+ ...['Touchline','Touchline Studio','Highlight Maker','Match Devider','Match Divider','터치라인 스튜디오','하이라이트 메이커','매치 디바이더','영상 도구'].map(s=>[s,'풋볼컬러스 TECH'])
+]);
 function projectName(value){
- const aliases=new Map([['SPOT',0],['FCR',0],['유스미디어',1],['DEEP',3],['마스터클래스',3],
-   ['플랫폼 풋볼컬러스 유스',0],['풋볼컬러스 유스 (미디어)',1],['SPOT · 풋볼컬러스 유스',0],['FCR (Elo 랭킹)',0]]);
- if(aliases.has(value))return company.portfolio[aliases.get(value)].name;
- return ['AICC','lee.cord','FC AI COACH'].includes(value)?'이전 사업':value;
+ return legacyProjects.get(value)||(['AICC','lee.cord','FC AI COACH'].includes(value)?'이전 사업':value);
 }
-function workCategory(value){
- if(['Touchline','Touchline Studio','Highlight Maker','Match Devider'].includes(value))return '영상 도구';
- if(value==='FCR·DEEP')return '풋볼컬러스 DEEP';
- return value==='플랫폼'?'풋볼컬러스 유스 플랫폼':projectName(value);
-}
+function workCategory(value){return projectName(value)}
 function rolesList(){
  return `<div class="roles-list">${company.portfolio.map((p,i)=>`<article>
   <div><small>0${i+1}　${esc(p.type)}</small><h3>${esc(p.name)}</h3></div>
@@ -861,10 +860,7 @@ function org(){
  <div class="section-head"><h2>사업과 역할</h2><a href="${link('tools')}">사용 도구 ↗</a></div>${rolesList()}
  ${ui.easy?'':`<h2>운영 원칙</h2>${company.governance.map(g=>`<p class="note"><b>${esc(g.title)}</b>　${esc(g.items.join(' '))}</p>`).join('')}`}`
 }
-function manual(){
- return `<input type="search" id="term" placeholder="ERP, 결재, 예산…" aria-label="용어 검색"><section class="words">${glossary.map(([a,b,c,k])=>`<details><summary>${a}</summary><b>${b}</b><p>${c}</p><a href="${link(k)}">${label(k)} 열기 →</a></details>`).join('')}<p hidden id="no-term">찾는 낱말이 없어요.</p></section>
- <h2>업무 방식 참고 자료</h2><div class="refs"><a href="https://www.ecount.com/kr/ecount/product/accounting_cost-control">이카운트 지출 관리 ↗</a><a href="https://www.atlassian.com/ko/agile/kanban">Atlassian 칸반 ↗</a><a href="https://www.odoo.com/documentation/19.0/applications/sales/crm/performance/win_loss.html">Odoo 영업 관리 ↗</a></div>`
-}
+function manual(){return '<div id="lexicon"><p role="status">용어를 불러오는 중입니다.</p></div>'}
 function selectField(name,label,values,value,idx=false){
  const easyTypes={"지출결의서":"돈 쓰기","콘텐츠 게재":"사진이나 글 올리기","계약 검토":"약속 내용 살피기","제품 출시":"새 서비스 열기","일반 품의":"다른 부탁"};
  return `<label>${label}<select name="${name}">${values.map((v,i)=>`<option value="${idx?i:esc(v)}" ${String(idx?i:v)===String(value)?'selected':''}>${esc(name==='project'?projectName(v)+(v!==projectName(v)?' (기존 기록)':''):ui.easy && name==='type'?easyTypes[v]:v)}</option>`).join('')}</select></label>`
@@ -1032,9 +1028,6 @@ document.addEventListener('click',async e=>{
  }
 });
 document.addEventListener('change',e=>{const key=e.target.dataset.pick;if(key){ui[key]=e.target.value;render()}});
-document.addEventListener('input',e=>{if(e.target.id==='term'){
- let n=0;document.querySelectorAll('.words details').forEach(d=>{d.hidden=!d.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase());if(!d.hidden)n++});$('#no-term').hidden=n>0
-}});
 window.addEventListener('beforeunload',e=>{if(safe.busy){e.preventDefault();e.returnValue=''}});
 window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY||e.key===null){
  if(safe.busy){toast('다른 창에서 변경했습니다. 현재 작업을 먼저 백업하세요.');return}
@@ -1062,7 +1055,7 @@ function easyLedger(){
  ${rows.map(r=>`<button class="line" data-action="edit" data-kind="ledger" data-id="${esc(r.id)}"><span>${esc(fmtDay(r.date))}</span><b>${esc(r.item)}</b><span>${r.type==='income'?'받음':'씀'} · ${formatWon(r.amount)}</span></button>`).join('')||empty('아직 적은 돈이 없어요.')}<p class="hint">기록을 누르면 고칠 수 있어요. 기록을 지우려면 회사 내부 화면의 재정장부를 열어 주세요.</p></section>`
 }
 function easyOrg(){
- return `<h2>어떤 일을 맡길까요?</h2><div class="walk">${['축구팀에 보낼 제안서를 쓰고 돈을 관리해요.','유스 사이트를 운영하고 매거진에 인터뷰를 실어요.','코치들이 경기를 분석하고 훈련 자료와 전술 영상을 만들어요.','경기 분석, 선수 영상 편집, 장면 분류 도구를 만들어요.'].map((desc,i)=>`<div><h3>${company.units[i].name}</h3><p>${desc}</p></div>`).join('')}</div>`
+ return `<h2>어떤 일을 맡길까요?</h2><div class="walk">${['축구팀에 보낼 제안서를 쓰고 돈을 관리해요.','유스 웹사이트와 SNS에 소식을 올리고 매거진에 인터뷰를 실어요.','코치들이 경기를 분석하고 훈련 자료와 전술 영상을 만들어요.','TECH에서 경기 분석, 클립 분류와 선수 영상 편집 도구를 만들어요.'].map((desc,i)=>`<div><h3>${company.units[i].name}</h3><p>${desc}</p></div>`).join('')}</div>`
 }
 function easyData(){
  return `<section class="focus"><h2>1. 내 기록 잠그기</h2><p>함께 쓰는 기기에서는 비밀번호를 정해 두세요. 잊으면 다시 찾을 수 없어요.</p><br>${safe.protected?operate("lock","잠그기"):operate("protect","비밀번호 정하기")}</section>
@@ -1143,6 +1136,7 @@ function render(){
  <div class="canvas"><div class="pagehead"><h1>${label(ui.route)}</h1><span>${today.replaceAll('-','.')}　·　<a href="#/${ui.easy?'':'easy/'}${ui.route}">${alt('쉽게 보기','업무용 보기')} ↗</a></span></div>
  ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'브라우저 보관함 요약입니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.':'이 요약에는 브라우저 기록만 표시됩니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.'}</p>`:''}
  ${connectedView()}</div></div>`;
+ if(ui.route==='manual')mountLexicon($('#lexicon'),{esc,link,label});
  if(ui.route==='schedule'){
    $('.schedule-frame')?.addEventListener('load',sendScheduleView);
    if(ui.scheduleView==='calendar')$('.pagehead a').href+='/calendar';
@@ -1168,7 +1162,7 @@ $('#tabs').onkeydown=e=>{
 
 async function start() {
   try {
-    const res = await fetch('data/company.json?v=six1');
+    const res = await fetch('data/company.json?v=four1');
     if (!res.ok) throw new Error(String(res.status));
     company = await res.json();
     company.options.projects = [...company.portfolio.map(p=>p.name),'전사공통'];
