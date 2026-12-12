@@ -407,12 +407,12 @@ aside h2,.local{display:none}.canvas{padding:22px 4vw 72px}.lane{min-height:160p
 }
 
 .sync-source{margin:12px 0 18px;display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
-.sync-source [role=group]{display:flex;gap:3px;padding:4px;background:#1617100c;border-radius:999px}
-.sync-source button{font:inherit;font-size:14px;font-weight:650;border:0;border-radius:999px;padding:10px 16px;background:transparent;color:inherit;cursor:pointer}
-.sync-source button[aria-pressed=true]{background:#171812;color:#fff}
+.sync-source [role=group],.ledger-source nav{display:flex;gap:3px;padding:4px;background:#1617100c;border-radius:999px}
+.sync-source button,.ledger-source a{font:inherit;font-size:14px;font-weight:650;border:0;border-radius:999px;padding:10px 16px;background:transparent;color:inherit;cursor:pointer}
+.sync-source button[aria-pressed=true],.ledger-source a[aria-current]{background:#171812;color:#fff}
 .sync-source p,.sync-help{font-size:13px;color:#595b52;margin:0;line-height:1.6}
 .sync-frame{display:block;border:1px solid #17171124;border-radius:18px;width:100%;height:clamp(535px,73vh,910px);background:white;margin-bottom:12px}
-@media(max-width:580px){.sync-source button{padding:9px 12px;font-size:13px}.sync-frame{border-radius:12px;height:76dvh;min-height:490px}}
+@media(max-width:580px){.sync-source button,.ledger-source a{padding:9px 12px;font-size:13px}.sync-frame{border-radius:12px;height:76dvh;min-height:490px}}
 
 .schedule-source{margin-bottom:18px}
 .schedule-frame{height:clamp(570px,76dvh,940px)}
@@ -514,3 +514,8 @@ aside h2,.local{display:none}.canvas{padding:22px 4vw 72px}.lane{min-height:160p
  #lexicon .lx-line button,#lexicon .lx-pager button{font-size:13px;padding:0 8px}
 }
 @media(max-width:420px){.rail a[href$="/manual"]{font-size:12px;letter-spacing:-.05em}.rail a[href$="/manual"] svg{display:none}}
+
+.ledger-source nav{max-width:100%;flex-wrap:wrap}
+.ledger-source a{text-decoration:none;white-space:nowrap}
+.ledger-source a:not([aria-current]):hover{background:#1718120d}
+@media(max-width:420px){.ledger-source a{padding:9px 10px}.ledger-source p{font-size:12px}}

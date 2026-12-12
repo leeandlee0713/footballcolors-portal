@@ -398,11 +398,11 @@ function viewData() {
   return `
   <section>
     <h2>데이터가 있는 곳</h2>
-    <p class="prose">업무·결재·영업 기록, 기존 브라우저 일정과 장부의 ‘이 브라우저 기록’은 <strong>지금 쓰는 이 브라우저</strong>에만 저장됩니다. 인터넷으로 전송되지 않고 GitHub 저장소에도 올라가지 않습니다.
-    브라우저 데이터를 지우면 이 기록도 사라집니다. 캘린더와 Notion 일정목록, 노션 장부는 노션에서 관리하며 아래 백업·복원 대상에서 제외됩니다. 백업 파일을 정기적으로 내려받아 두세요.</p>
+    <p class="prose">업무·결재·영업 기록, 기존 로컬 일정과 장부는 <strong>지금 쓰는 이 브라우저</strong>에만 저장됩니다. 인터넷으로 전송되지 않고 GitHub 저장소에도 올라가지 않습니다.
+    브라우저 데이터를 지우면 이 기록도 사라집니다. 일정·재정장부·공시자료는 Notion에서 조회하며 아래 백업·복원 대상에서 제외됩니다. 백업 파일을 정기적으로 내려받아 두세요.</p>
     <dl class="facts">
       <dt>일정</dt><dd>${schedules.length}건</dd>
-      <dt>업무 · 결재 · 영업</dt><dd>${store.state.tasks.length} · ${store.state.docs.length} · ${store.state.deals.length}건</dd><dt>재정장부</dt><dd>${ledger.length}건</dd>
+      <dt>업무 · 결재 · 영업</dt><dd>${store.state.tasks.length} · ${store.state.docs.length} · ${store.state.deals.length}건</dd><dt>기존 기기 장부</dt><dd>${ledger.length}건</dd>
       <dt>마지막 저장</dt><dd>${updatedAt ? esc(new Date(updatedAt).toLocaleString("ko-KR")) : "없음"}</dd>
     </dl>
   </section>
@@ -660,7 +660,7 @@ document.addEventListener("change", async (ev) => {
     render();
   } else if (el.dataset.action === "restore" && el.files[0]) {
     try {
-      const txt=await el.files[0].text(); if(!window.confirm("복원하면 모든 업무와 장부가 백업 내용으로 교체됩니다. 먼저 별도로 백업했나요?")){el.value="";return} const r=store.restoreAll(txt);
+      const txt=await el.files[0].text(); if(!window.confirm("복원하면 이 기기의 업무와 장부가 백업 내용으로 교체됩니다. 먼저 별도로 백업했나요?")){el.value="";return} const r=store.restoreAll(txt);
       toast(`복원했습니다. 일정 ${r.schedules}건, 재정장부 ${r.ledger}건`);
     } catch {
       toast("백업 파일을 읽지 못했습니다.");
@@ -704,7 +704,7 @@ const helpers={
  tasks:'경기 기사를 만든다고 해 볼까요? 자료를 모으고, 글을 쓰고, 마지막으로 틀린 부분을 찾아요. 일을 누르면 다음 친구에게 보낼 말을 복사할 수 있어요.',
  schedule:'목록에서 루틴·일정·과제를 따로 보거나 캘린더의 날짜를 눌러 새 약속을 적을 수 있어요.',
  docs:'팀에서 돈을 쓰거나 중요한 글을 올리기 전에 대표에게 먼저 물어봐요. 허락을 받아도 돈이 저절로 나가지는 않아요.',
- ledger:'노션 전표를 눌러 자세히 살펴보세요. 수익과 비용은 확인이 끝난 전표만 더해요.',
+ ledger:'노션에 적은 거래를 날짜순이나 분야별로 볼 수 있어요. 공시자료에서는 한 달 동안 벌고 쓴 돈을 확인해요.',
  deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
  org:'한지훈 부사장이 네 부서의 일을 조율해요. 회사 돈과 예산은 부사장 직속 정수빈 대리가 정리해요. 이름표를 누르면 맡은 일과 다음에 도와줄 사람을 볼 수 있어요.',
  tools:'업무별로 어떤 도구를 쓰는지 살펴보세요. 사업 이름 옆에서 그 일을 맡을 팀을 찾을 수 있어요.',
@@ -1089,7 +1089,7 @@ function detail(k,r){
    if(s===0)content=operate('send','대표에게 결재 올리기','',true);
    if(s===1)content=area("decision","대표 검토 의견 (반려 시 필수)")+'<div class="flex">'+operate('allow','대표 승인','',true)+operate('reject','반려')+operate('recall','회수')+'</div>';
    if(s===3)content='<p>수정 후 다시 결재를 올릴 수 있습니다.</p>';
-   if(s===2&&r.type==='지출결의서')content=r.fin?`<p>장부 반영 완료 · ${esc(r.fin)}${store.list('ledger').some(e=>e.id===r.fin&&e.memo.includes(r.id))?'':' (거래 삭제됨)'}</p>`:operate('pay','실제 지급한 금액 장부에 기록','',true);
+   if(s===2&&r.type==='지출결의서')content=r.fin?`<p>로컬 보관함에 기록 · Notion 미반영 · ${esc(r.fin)}${store.list('ledger').some(e=>e.id===r.fin&&e.memo.includes(r.id))?'':' (거래 삭제됨)'}</p>`:operate('pay','실제 지급한 금액을 로컬 보관함에 기록','',true);
  }
  openPanel(r.title,line+content+`<details name="record-section"><summary>처리 기록</summary>${r.log.map(l=>'<p class="small">'+esc(l)+'</p>').join('')}</details><div class="flex">${canEdit?operate('change','수정'):''}${doc&&(s===1||s===2)?'':operate('remove','삭제')}</div>`);
  panel.onclick=async e=>{
@@ -1128,7 +1128,7 @@ function detail(k,r){
    case 'recall':change(0,'기안 회수');break;
    case 'allow':change(2,'대표 승인 · '+(decision||'의견 없음'));break;
    case 'reject':if(!decision)return fail('다시 작성할 이유를 적어주세요.');change(3,'반려 · '+decision);break;
-   case 'pay':openPanel('지급 기록',`<p>${esc(r.title)} · ${formatWon(r.amount)}</p>${input('date','실제 지급일',today,'type="date" required max="'+today+'"')}${selectField('category','분류',company.options.ledgerCategories,'기타')}${selectField('paymentMethod','결제수단',company.options.paymentMethods)}<label><input type="checkbox" required> 실제 지급했고 장부에 아직 적지 않았습니다.</label>`,d=>{
+   case 'pay':openPanel('지급 기록',`<p>${esc(r.title)} · ${formatWon(r.amount)}</p>${input('date','실제 지급일',today,'type="date" required max="'+today+'"')}${selectField('category','분류',company.options.ledgerCategories,'기타')}${selectField('paymentMethod','결제수단',company.options.paymentMethods)}<label><input type="checkbox" required> 실제 지급했고 이 기기 장부에 아직 적지 않았습니다. Notion에는 자동 등록되지 않습니다.</label>`,d=>{
      const id=idIssuers.ledger([...store.list('ledger'),...store.list('docs').filter(x=>x.fin).map(x=>({id:String(x.fin)}))],d.date);
      const rec=normalizeLedger({...d,id,type:'expense',amount:r.amount,item:r.title,project:r.project,memo:'승인 문서 '+r.id});
      if(!rec.ok)throw Error(rec.errors.join(', '));
@@ -1235,25 +1235,14 @@ function easyHome(){
 function dataView(){
  return `<section class="notice"><h2>${safe.protected?'비밀번호 잠금 사용 중':'비밀번호 잠금이 꺼져 있습니다'}</h2>
  <p>화면은 누구나 열 수 있습니다. 이 브라우저를 함께 쓰거나 같은 주소의 다른 페이지에서 접근할 수 있으므로 민감한 자료는 넣지 마세요. 백업 파일은 비밀번호 없이 읽을 수 있습니다.</p>
- <div>${safe.protected?operate('lock','지금 잠그기'):operate('protect','개인 기록 잠금 설정','',true)}</div></section>`+viewData()
-}
-function easyLedger(){
- const all=store.list("ledger"),{month}=ui.ledger;
- const months=[...new Set([...ledgerMonths(all),today.slice(0,7)])].sort().reverse();
- const rows=all.filter(x=>month==='all'||x.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date));
- const total=type=>rows.reduce((n,r)=>n+(r.type===type?r.amount:0),0);
- const incoming=total('income'),outgoing=total('expense');
- return `<div class="bar"><select data-filter="ledger.month" aria-label="언제 쓴 돈인가요?">${['all',...months].map(m=>`<option value="${esc(m)}" ${m===month?'selected':''}>${m==='all'?'모든 날':esc(fmtMonth(m))}</option>`).join('')}</select>${fresh('ledger')}</div>
- <div class="walk money"><div>받은 돈<h2>${formatWon(incoming)}</h2></div><div>쓴 돈<h2>${formatWon(outgoing)}</h2></div><div>차이<h2>${formatWon(incoming-outgoing)}</h2></div></div>
- <section class="focus"><h2>돈을 주고받은 날</h2>
- ${rows.map(r=>`<button class="line" data-action="edit" data-kind="ledger" data-id="${esc(r.id)}"><span>${esc(fmtDay(r.date))}</span><b>${esc(r.item)}</b><span>${r.type==='income'?'받음':'씀'} · ${formatWon(r.amount)}</span></button>`).join('')||empty('아직 적은 돈이 없어요.')}<p class="hint">기록을 누르면 고칠 수 있어요. 기록을 지우려면 회사 내부 화면의 재정장부를 열어 주세요.</p></section>`
+ <div>${safe.protected?operate('lock','지금 잠그기'):operate('protect','개인 기록 잠금 설정','',true)}</div></section>`+viewData()+`<details id="legacy-ledger" class="guide" ${$('#legacy-ledger')?.open?'open':''}><summary>기존 기기 장부 관리</summary><p>이곳의 거래는 기기 안에만 저장됩니다. Notion 재정장부와 공시자료에 반영되지 않습니다.</p>${viewLedger()}</details>`
 }
 function easyOrg(){
  return `<h2>어떤 일을 맡길까요?</h2><div class="walk">${company.units.map(u=>`<div><h3>${esc(u.name)}</h3><p>${esc(u.easy)}</p></div>`).join('')}</div>`
 }
 function easyData(){
  return `<section class="focus"><h2>1. 내 기록 잠그기</h2><p>함께 쓰는 기기에서는 비밀번호를 정해 두세요. 잊으면 다시 찾을 수 없어요.</p><br>${safe.protected?operate("lock","잠그기"):operate("protect","비밀번호 정하기")}</section>
- <section class="focus"><h2>2. 내 기록 복사하기</h2><p>아래 버튼을 누르면 이 브라우저 기록만 파일로 저장돼요. 파일에는 비밀번호가 없어요. 다른 사람에게 보내지 마세요.</p><br><button class="primary" data-action="backup">기록 파일 받기</button></section>
+ <section class="focus"><h2>2. 내 기록 복사하기</h2><p>아래 버튼을 누르면 이 기기에 저장된 기록만 파일로 저장돼요. 파일에는 비밀번호가 없어요. 다른 사람에게 보내지 마세요.</p><br><button class="primary" data-action="backup">기록 파일 받기</button></section>
  <section class="focus"><h2>3. 다른 기기로 옮기기</h2><p>새 기기에서 회사 내부의 보관 메뉴를 열고 복사한 파일을 고르세요. 원래 있던 기록이 바뀌니 주의해요.</p><a href="#/data">보관 메뉴로 가기 →</a></section>`
 }
 function simpleGuide(k){
@@ -1268,7 +1257,7 @@ function tabLine(){
 }
 window.addEventListener('resize',tabLine);
 document.fonts.ready.then(tabLine);
-const views={operations,dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:()=>ui.easy?easyLedger():viewLedger(),org,tools:toolsView,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
+const views={operations,dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:ledgerFrame,org,tools:toolsView,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
 const syncOrigin='https://fc-notion-sync.wndguq2934.workers.dev';
 function scheduleFrame(){
  const calendar=ui.scheduleView==='calendar';
@@ -1296,22 +1285,43 @@ main.addEventListener('click',e=>{
  if(switcher)switcher.href='#/'+(ui.easy?'':'easy/')+'schedule'+(calendar?'/calendar':'');
  sendScheduleView();
 });
-function connectedView(){
- const local = ui.localOnly;
- const route=ui.route;
- if(route==='schedule')return scheduleFrame();
- if(route!=='ledger')return views[route]();
- const source=syncOrigin+'/'+route;
- return `<section class="sync-source">
- <div role="group" aria-label="기록 선택"><button type="button" data-source="notion" aria-pressed="${!local}">Notion 연동</button><button type="button" data-source="local" aria-pressed="${!!local}">이 브라우저 기록</button></div>
- <p>${local?'이곳의 변경은 이 브라우저에만 저장됩니다.':'노션 원본을 1분마다 확인합니다. 저장한 변경은 원본에 바로 반영됩니다.'}</p>
- </section>${local?views[route]():`<iframe class="sync-frame" src="${source}" title="노션 ${label(route)}" referrerpolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'"></iframe><p class="sync-help">등록한 브라우저에서만 접근할 수 있습니다. 사이트 데이터를 지우면 재등록이 필요합니다. 기존 브라우저 기록과 백업은 별도로 관리됩니다.</p>`}`;
+const ledgerViews = {
+ list: 'Notion 목록',
+ fields: '분야별',
+ disclosure: '공시자료'
+};
+function ledgerPath(view) {
+ return 'ledger'+(view==='list'?'':'/'+view);
 }
-main.addEventListener('click',e=>{
- const b=e.target.closest('.sync-source [data-source]');
- if(!b || b.getAttribute('aria-pressed')==='true') return;
- ui.localOnly=b.dataset.source==='local'; render();
-});
+function ledgerFrame(){
+ // The Pages shell and the private Worker deploy independently. This marker
+ // controls navigation only. The Worker verifies identity on every request.
+ const ready=document.documentElement.dataset.financeBridge==='v2';
+ const view=ui.ledgerView, report=view==='disclosure';
+ const src=syncOrigin+'/'+(report?'disclosure':'ledger#'+view);
+ const title=report?'공시자료 · 모의 전자공시':'Notion 재정장부 · '+ledgerViews[view];
+ const buttons=Object.entries(ledgerViews).map(([key,name])=>
+   `<a href="${link(ledgerPath(key))}" ${key===view?'aria-current="page"':''}>${name}</a>`
+ ).join('');
+ if(!ready){
+   const message=view==='list'?'분야별 보기와 공시자료는 계정 인증 연결을 준비하고 있습니다.':
+     ledgerViews[view]+'는 계정 인증 연결을 준비하고 있습니다. 기존 장부는 Notion 목록에서 확인할 수 있습니다.';
+   return `<section class="sync-source ledger-source"><nav aria-label="재정장부 보기">${buttons}</nav>
+     <p role="status">${message}</p></section>`+(view==='list'?
+     `<iframe class="sync-frame ledger-frame" src="${syncOrigin}/ledger" title="${title}" referrerpolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'"></iframe>
+      <p class="sync-help">기존 기기의 거래 내역은 보관 · 백업에서 확인할 수 있습니다.</p>`:
+     `<p class="note"><a href="${link('ledger')}">Notion 목록으로 돌아가기</a></p>`);
+ }
+ return `<section class="sync-source ledger-source">
+ <nav aria-label="재정장부 보기">${buttons}</nav>
+ <p>${report?'Notion 장부로 만든 내부 검토용 모의 공시입니다. 외부로 제출되지 않습니다.':'허용된 전표를 거래일시 최신순으로 표시합니다. 편집 권한으로 저장하면 원본에 반영됩니다.'}</p>
+ </section>
+ <iframe class="sync-frame ledger-frame" src="${src}" title="${title}" referrerpolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'"></iframe>
+ <p class="sync-help">등록 기기와 계정 권한을 확인한 뒤 1분마다 갱신합니다. <a href="${src}" rel="noopener noreferrer" target="_blank">새 탭에서 열기 ↗</a></p>`;
+}
+function connectedView(){
+ return ui.route==='schedule'?scheduleFrame():views[ui.route]();
+}
 function render(){
  const home=ui.route==='company';
  const mode=home?0:ui.easy?2:1;
@@ -1331,6 +1341,7 @@ function render(){
  ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'브라우저 보관함 요약입니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.':'이 요약에는 브라우저 기록만 표시됩니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.'}</p>`:''}
  ${connectedView()}</div></div>`;
  if(ui.route==='manual')mountLexicon($('#lexicon'),{esc,link,label});
+ if(ui.route==='ledger')$('.pagehead a').href='#/'+(ui.easy?'':'easy/')+ledgerPath(ui.ledgerView);
  if(ui.route==='schedule'){
    $('.schedule-frame')?.addEventListener('load',sendScheduleView);
    if(ui.scheduleView==='calendar')$('.pagehead a').href+='/calendar';
@@ -1345,7 +1356,10 @@ async function onRoute(){
   if(!await safe.close()){toast('저장을 마치지 못했습니다. 기록을 먼저 백업하세요.');return}
   store=null;
  }
- wipe();ui.localOnly=false;ui.scheduleView=id==='schedule'&&parts[easy?2:1]==='calendar'?'calendar':'list';ui.easy=easy;ui.route=Object.hasOwn(views,id)?id:'company';ui.team='';ui.project='';
+ wipe();
+ const view=parts[easy?2:1];
+ ui.ledgerView=id==='ledger'&&Object.hasOwn(ledgerViews,view)?view:'list';
+ ui.scheduleView=id==='schedule'&&view==='calendar'?'calendar':'list';ui.easy=easy;ui.route=Object.hasOwn(views,id)?id:'company';ui.team='';ui.project='';
  render();window.scrollTo(0,0);main.focus({preventScroll:true})
 }
 $('#tabs').onkeydown=e=>{
