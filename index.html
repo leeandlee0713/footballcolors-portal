@@ -15,8 +15,105 @@
     <link rel="preload" href="assets/kick.webp" as="image" />
     <link rel="stylesheet" href="assets/portal.css?v=coo1" />
     <script type="module" src="assets/app.js?v=coo1"></script>
+    <style>
+      #fc-intro:not([hidden]) {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: grid;
+        place-items: center;
+        grid-template-columns: 100%;
+        overflow: hidden;
+        touch-action: none;
+        background: #000;
+        animation: fc-open 230ms 1980ms ease-in both;
+      }
+      #fc-intro svg {
+        width: min(90vw, 145vh);
+        overflow: visible;
+        transform: rotate(-6deg);
+      }
+      @media (max-aspect-ratio: 3/4) {
+        #fc-intro svg { width: min(121vw, 84vh); transform: rotate(-72deg); }
+      }
+      #fc-intro .fc-line { animation: fc-lift 2s both; }
+      #fc-intro .fc-line > * {
+        --origin: 42% 100%;
+        animation: fc-cut 1430ms calc(45ms * var(--i)) both;
+      }
+      #fc-intro .fc-line > :nth-child(even) { --origin: 16% 0%; }
+      #fc-intro .fc-line > :nth-child(3n) { --origin: 95% 45%; }
+      @keyframes fc-cut {
+        0% { clip-path: circle(0% at var(--origin)) fill-box; animation-timing-function: cubic-bezier(.68,0,.18,1); }
+        43%, 74% { clip-path: circle(145% at var(--origin)) fill-box; animation-timing-function: cubic-bezier(.75,0,.3,1); }
+        100% { clip-path: circle(0% at var(--origin)) fill-box; }
+      }
+      @keyframes fc-lift {
+        0% { transform: translateY(45px); animation-timing-function: cubic-bezier(.65,0,.18,1); }
+        46% { transform: translateY(2px); }
+        70% { transform: translateY(-2px); animation-timing-function: cubic-bezier(.62,0,.35,1); }
+        100% { transform: translateY(-58px); }
+      }
+      @keyframes fc-open { to { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce), print {
+        #fc-intro:not([hidden]) { display: none; }
+      }
+    </style>
   </head>
   <body>
+    <!-- The opening wordmark is independent of the app and its webfonts. -->
+    <div id="fc-intro" hidden aria-hidden="true">
+      <svg viewBox="0 0 574 266" fill="white" fill-rule="evenodd" xmlns="http://www.w3.org/2000/svg">
+        <title>football colors</title>
+        <defs>
+          <path id="fc-o" d="M46 25a46 46 0 1 0 0 92 46 46 0 1 0 0-92Zm0 29a17 17 0 1 0 0 34 17 17 0 1 0 0-34Z"/>
+          <path id="fc-l" d="M0 1h34v114H0Z"/>
+        </defs>
+        <g class="fc-line">
+          <path style="--i:0" d="M10 115V55H0V29h10C10 7 24-3 59 1v23q-16-2-16 7h16v24H43v60Z"/>
+          <use href="#fc-o" x="60" style="--i:1"/>
+          <use href="#fc-o" x="155" style="--i:2"/>
+          <path style="--i:3" transform="translate(248)" d="M10 5h33v22h17v28H43v21q0 14 17 10v28q-50 9-50-29V55H0V27h10Z"/>
+          <path style="--i:4" transform="translate(315)" d="M0 1h33v36C48 17 90 20 90 71s-44 54-58 33v11H0ZM45 54a16 17 0 1 0 0 34 16 17 0 1 0 0-34Z"/>
+          <path style="--i:5" transform="translate(408)" d="M4 56Q6 25 46 25q39 0 39 36v54H54v-9Q45 117 27 117Q0 117 0 91Q0 63 53 62V60C53 48 35 48 35 56ZM53 78Q32 79 32 89C32 101 53 97 53 81Z"/>
+          <use href="#fc-l" x="499" style="--i:6"/>
+          <use href="#fc-l" x="539" style="--i:7"/>
+        </g>
+        <g transform="translate(1 120) scale(1.23)">
+          <g class="fc-line">
+            <path style="--i:2" d="M89 65H57C53 48 32 51 32 71S53 94 57 77H89C84 133 0 130 0 71S84 9 89 65Z"/>
+            <use href="#fc-o" x="91" style="--i:3"/>
+            <use href="#fc-l" x="188" style="--i:4"/>
+            <use href="#fc-o" x="227" style="--i:5"/>
+            <path style="--i:6" transform="translate(324)" d="M0 27H32V43Q40 23 60 26V60Q33 57 33 81V115H0Z"/>
+            <path style="--i:7" transform="translate(385)" d="M77 55H47C47 44 31 44 31 52C31 62 79 55 79 87C79 126 0 128 0 86H31C31 98 48 98 48 89C48 79 1 85 1 54C1 16 76 14 77 55Z"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+    <script>
+      (() => {
+        const intro = document.getElementById('fc-intro');
+        if (!/^#?\/?(company\/?)?$/.test(location.hash) ||
+            matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          intro.remove();
+          return;
+        }
+        const close = () => {
+          clearTimeout(timer);
+          intro.remove();
+          for (const type of events) window.removeEventListener(type, close);
+        };
+        const events = ['keydown', 'hashchange', 'pagehide'];
+        const timer = setTimeout(close, 3000);
+        for (const type of events) window.addEventListener(type, close);
+        intro.addEventListener('click', close);
+        intro.addEventListener('animationend', e => {
+          if (e.animationName === 'fc-open') close();
+        });
+        intro.hidden = false;
+      })();
+    </script>
     <a class="skip-link" href="#main" onclick="document.getElementById('main').focus();return false">본문으로 이동</a>
     <header class="mast">
       <a href="#/company" class="brand" aria-label="풋볼컬러스 홈"><img src="assets/icon.svg" width="44" height="42" alt="">Football Colors</a>
