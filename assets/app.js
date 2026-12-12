@@ -19,7 +19,7 @@ import {
 } from "./core.mjs";
 import { createStore } from "./store.mjs";
 
-import { homepage } from "./home.mjs";
+import { homepage, toolList } from "./home.mjs?v=six1";
 import { vault } from "./vault.mjs";
 import { STORAGE_KEY } from "./store.mjs";
 import { idIssuers, normalizeLedger } from "./core.mjs";
@@ -136,7 +136,7 @@ function viewDashboard() {
   const sum = monthSummary(ledger, ym, company.infraBudget.category);
   const week = weekRange(today);
   const weekItems = inRange(schedules, week.start, week.end);
-  const share = timeShare(weekItems, company.timeTargets);
+  const share = timeShare(weekItems.map(s=>({...s,category:workCategory(s.category)})), company.timeTargets);
   const target = company.northStar.target;
   return `<section>
     <h2>${esc(company.northStar.label)}</h2>
@@ -263,7 +263,7 @@ function filteredLedger() {
       (e) =>
         (month === "all" || e.date.startsWith(month)) &&
         (type === "all" || e.type === type) &&
-        (!needle || [e.item, e.category, e.project, e.memo, e.paymentMethod, e.id].join(" ").toLowerCase().includes(needle)),
+        (!needle || [e.item, e.category, e.project, projectName(e.project), e.memo, e.paymentMethod, e.id].join(" ").toLowerCase().includes(needle)),
     )
     .sort((a, b) => (a.date === b.date ? a.id.localeCompare(b.id) : b.date.localeCompare(a.date)));
 }
@@ -380,7 +380,7 @@ function viewLedger() {
             (e) => `<tr class="type-${esc(e.type)}">
             <td class="nowrap">${esc(e.date)}</td><td>${esc(TYPE_LABELS[e.type])}</td><td>${esc(e.category)}</td><td>${esc(e.item)}</td>
             <td class="num">${e.type === "expense" ? "-" : "+"}${esc(formatWon(e.amount))}</td>
-            <td>${esc(e.paymentMethod)}</td><td>${esc(e.project)}</td><td>${esc(e.memo)}</td>
+            <td>${esc(e.paymentMethod)}</td><td>${esc(projectName(e.project))}</td><td>${esc(e.memo)}</td>
             <td class="row-actions"><button type="button" data-action="edit" data-kind="ledger" data-id="${esc(e.id)}">수정</button>
             <button type="button" data-action="delete" data-kind="ledger" data-id="${esc(e.id)}">삭제</button></td></tr>`,
           )
@@ -441,7 +441,7 @@ function fieldInput(kind, f, rec) {
   if (f === "owner") return withList(opt.owners);
   if (f === "paymentMethod") return withList(opt.paymentMethods);
   if (f === "project") return withList(opt.projects);
-  if (f === "category") return withList(kind === "schedules" ? company.timeTargets.map((t) => t.category) : opt.ledgerCategories);
+  if (f === "category") return withList(kind === "schedules" ? [...new Set([...company.portfolio.map(p=>p.name),...company.timeTargets.map(t=>t.category)])] : opt.ledgerCategories);
   if (f === "notes" || f === "memo") return `<textarea name="${f}" rows="2">${v}</textarea>`;
   return `<input name="${f}" value="${v}" ${f === "title" || f === "item" ? "required" : ""}>`;
 }
@@ -487,7 +487,7 @@ function openImport(kind) {
   const example =
     kind === "schedules"
       ? "| 제목 | 날짜 | 시간 | 분류 | 담당 | 우선순위 | 상태 | 메모 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 파일럿 미팅 | 2026-12-18 | 14:00 | 영업·제휴 | 이중협 | P0 | 예정 | |"
-      : "날짜,구분,분류,항목,금액,결제수단,프로젝트,메모\n2026-12-01,지출,인프라,도메인 월 환산,1300,카드,플랫폼 풋볼컬러스 유스,";
+      : "날짜,구분,분류,항목,금액,결제수단,프로젝트,메모\n2026-12-01,지출,인프라,도메인 월 환산,1300,카드,풋볼컬러스 유스 플랫폼,";
   const dlg = $("#import-dialog");
   dlg.innerHTML = `<form method="dialog">
     <h2>${KIND_LABELS[kind]} 붙여넣어 가져오기</h2>
@@ -693,6 +693,7 @@ const modules=[
  ["ledger","재정장부","돈 기록하기","M2 5h20v14H2zM2 9h20M6 15h4"],
  ["deals","영업 · CRM","함께할 팀 찾기","M3 4h18v12H9l-6 5zM7 8h10m-10 4h7"],
  ["org","조직도 · 운영","누가 도와줄까?","M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4m-7 4v-4h14v4"],
+ ["tools","사용 도구","쓰는 도구","M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 11v3h4v-3"],
  ["manual","실무 사전","낱말 찾기","M12 6Q6 3 2 5v15q6-2 10 0 6-2 10 0V5q-6-2-10 1v14"],
  ["data","보관 · 백업","기록 보관하기","M3 3h18v5H3zM5 8v13h14V8m-9 5h4"]
 ];
@@ -705,6 +706,7 @@ const helpers={
  ledger:'받은 돈은 수입, 쓴 돈은 지출이에요. 받은 돈에서 쓴 돈을 빼면 그동안 돈이 얼마나 늘거나 줄었는지 알 수 있어요.',
  deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
  org:'한지훈 부사장이 네 팀에 일을 나눠 줘요. Gemini가 재료를 모으면 GPT가 만들고 Claude가 다시 살펴봐요. 중요한 일은 중협 대표가 결정해요.',
+ tools:'업무별로 어떤 도구를 쓰는지 살펴보세요. 사업 이름 옆에서 그 일을 맡을 팀을 찾을 수 있어요.',
  manual:'어려운 회사 말을 쉬운 말과 축구 이야기로 풀었어요. 궁금한 낱말을 눌러 보세요.',
  data:'기록은 이 기기의 이 브라우저에만 있어요. 다른 기기로 옮기려면 파일로 저장해 두세요. 비밀번호를 정하면 남이 내 기록을 읽기 어려워져요.'
 };
@@ -719,7 +721,7 @@ const glossary=[
  ['칸반 보드','일을 진행 순서대로 나눠 보여 주는 판','기사 쪽지를 조사, 작성, 검토, 완료 칸으로 옮겨요.','tasks'],
  ['인수인계','다음 사람에게 맡길 일과 필요한 정보를 전달하는 일','취재한 사람이 글 쓰는 사람에게 질문과 답을 넘겨요.','tasks'],
  ['KPI · 핵심 성과지표','목표에 얼마나 가까워졌는지 보여주는 숫자','이번 달에 새로 등록한 축구팀 수를 세어 봐요.','dashboard'],
- ['파일럿','정식으로 시작하기 전에 작게 해 보는 시험 운영','코너킥 분석 도구를 한 팀이 먼저 써 봐요.','dashboard'],
+ ['파일럿','정식으로 시작하기 전에 작게 해 보는 시험 운영','경기 분석 도구를 한 팀이 먼저 써 봐요.','dashboard'],
  ['예산','쓸 수 있는 돈을 미리 정한 계획','한 달 서버 비용을 5천 원 안으로 정해요.','ledger'],
  ['증빙 · 전표','돈을 쓴 증거와 그 내용을 장부에 남기는 기록','영수증은 증빙이고, 장부에 쓴 교통비 한 건은 전표예요.','ledger'],
  ['마감일','일을 끝내야 하는 마지막 날','토요일 경기에 쓸 명단을 금요일까지 만들어요.','schedule'],
@@ -755,11 +757,11 @@ function openPanel(title,body,submit){
 }
 function recordButton(k,r){
  const late=r.date<today&&r.stage<(k==='docs'?2:k==='deals'?4:4);
- return `<button class="record" data-do="detail" data-k="${k}" data-id="${esc(r.id)}"><span class="small">${esc(r.project)} · ${esc(facts(r,k))}</span><strong>${esc(r.title)}</strong><span class="small ${late?'late':''}">${late?'기한 지남 · ':''}${esc(r.date)} ${r.amount?' · '+formatWon(r.amount):''}</span></button>`;
+ return `<button class="record" data-do="detail" data-k="${k}" data-id="${esc(r.id)}"><span class="small">${esc(projectName(r.project))} · ${esc(facts(r,k))}</span><strong>${esc(r.title)}</strong><span class="small ${late?'late':''}">${late?'기한 지남 · ':''}${esc(r.date)} ${r.amount?' · '+formatWon(r.amount):''}</span></button>`;
 }
 function board(k){
- let items=store.list(k).filter(x=>(!ui.project||ui.project===x.project)&&(!ui.team||String(x.team)===ui.team)).sort((a,b)=>a.date.localeCompare(b.date));
- return `<div class="flex bar"><div class="filters">${pick('project',company.options.projects,'모든 사업')}${pick('team',company.units.map(x=>x.name),'모든 부서')}</div>${fresh(k)}</div>
+ let items=store.list(k).filter(x=>(!ui.project||ui.project===projectName(x.project))&&(!ui.team||String(x.team)===ui.team)).sort((a,b)=>a.date.localeCompare(b.date));
+ return `<div class="flex bar"><div class="filters">${pick('project',[...new Set([...company.options.projects,...store.list(k).map(x=>projectName(x.project)).filter(Boolean)])],'모든 사업')}${pick('team',company.units.map(x=>x.name),'모든 부서')}</div>${fresh(k)}</div>
  <p class="note">${ui.easy?({tasks:"일을 누르고 AI에게 보낼 말을 복사해요. 답을 받아 적으면 다음 사람에게 넘길 수 있어요.",docs:"글을 다 쓰고 허락을 요청하세요. 결정은 대표가 직접 기록해요.",deals:"다음에 먼저 연락할 팀부터 보여요. 아직 받지 않은 돈은 장부에 적지 않아요."})[k]:({tasks:'각 업무를 열어 AI별 요청문을 복사하고 받은 결과를 저장합니다. AI에 자동 전송되지 않습니다.',deals:'다음 연락일 순으로 정렬합니다. 예상 금액은 매출과 별도입니다.',docs:'대표가 직접 결정을 기록합니다. 승인된 지출은 지급 후 장부에 한 번만 반영하세요.'})[k]}</p>
  <div class="board kind-${k}">${stages[k].map((s,i)=>{
  const rows=items.filter(x=>x.stage===i);
@@ -830,11 +832,34 @@ function briefDialog(){
  btn.onclick=async()=>{await copyText(ta.value,'운영 요청문을');btn.textContent='복사 완료'};
 }
 
+// Group old labels for display and filtering, keeping original stored records intact.
+function projectName(value){
+ const aliases=new Map([['SPOT',0],['FCR',0],['유스미디어',1],['DEEP',3],['마스터클래스',3],
+   ['플랫폼 풋볼컬러스 유스',0],['풋볼컬러스 유스 (미디어)',1],['SPOT · 풋볼컬러스 유스',0],['FCR (Elo 랭킹)',0]]);
+ if(aliases.has(value))return company.portfolio[aliases.get(value)].name;
+ return ['AICC','lee.cord','FC AI COACH'].includes(value)?'이전 사업':value;
+}
+function workCategory(value){
+ if(['Touchline','Touchline Studio','Highlight Maker','Match Devider'].includes(value))return '영상 도구';
+ if(value==='FCR·DEEP')return '풋볼컬러스 DEEP';
+ return value==='플랫폼'?'풋볼컬러스 유스 플랫폼':projectName(value);
+}
+function rolesList(){
+ return `<div class="roles-list">${company.portfolio.map((p,i)=>`<article>
+  <div><small>0${i+1}　${esc(p.type)}</small><h3>${esc(p.name)}</h3></div>
+  <div><b>${esc(company.units[p.team].name)}</b>${p.partner!=null?' · '+esc(company.units[p.partner].name)+' 협업':''}
+  <p>${esc(alt(p.work,p.easy))}</p><p class="small">사용 도구　${p.tools.map(esc).join(' · ')}</p></div>
+  ${operate('project-task',alt('업무 추가','일 적기'),`data-i="${i}"`)}</article>`).join('')}</div>`;
+}
+function toolsView(){
+ return `<div class="office-tools">${toolList(company.toolGroups,esc)}</div><h2>사업과 역할</h2>${rolesList()}`;
+}
 function org(){
  return `<p class="note">${alt('이중협 대표 외 17명은 가상의 AI 직원입니다. 운영부사장은 네 부서의 업무를 조율하고 각 총괄은 소속 부서의 결과물을 검토합니다.','대표 외 17명은 AI에게 붙여 준 가상 인물이에요. 이름표를 눌러 보세요.')}</p>
  <div class="org"><b>이중협 <span>대표이사 · 최종 결정</span></b>${cooCard()}<div class="tree">${company.units.map((unit,t)=>`<section><h2>${unit.name}</h2>${unit.staff.map((p,i)=>`<button data-do="person" data-team="${t}" data-i="${i}" class="person p${i}"><small>${p.model} · ${p.title}</small><b>${p.name}</b><span>${p.gender} · ${p.age}세</span></button>`).join('')}</section>`).join('')}</div></div>
- ${ui.easy?easyOrg():`<h2>${alt("운영 원칙","우리의 약속")}</h2>${company.governance.map(g=>`<p class="note"><b>${g.title}</b>　${g.items.join(' ')}</p>`).join('')}
- <h2>사업별 우선순위</h2>${company.portfolio.map(p=>`<p class="note"><b>${p.grade} · ${p.name}</b>　${p.detail}</p>`).join('')}`}`
+ ${ui.easy?easyOrg():''}
+ <div class="section-head"><h2>사업과 역할</h2><a href="${link('tools')}">사용 도구 ↗</a></div>${rolesList()}
+ ${ui.easy?'':`<h2>운영 원칙</h2>${company.governance.map(g=>`<p class="note"><b>${esc(g.title)}</b>　${esc(g.items.join(' '))}</p>`).join('')}`}`
 }
 function manual(){
  return `<input type="search" id="term" placeholder="ERP, 결재, 예산…" aria-label="용어 검색"><section class="words">${glossary.map(([a,b,c,k])=>`<details><summary>${a}</summary><b>${b}</b><p>${c}</p><a href="${link(k)}">${label(k)} 열기 →</a></details>`).join('')}<p hidden id="no-term">찾는 낱말이 없어요.</p></section>
@@ -842,7 +867,7 @@ function manual(){
 }
 function selectField(name,label,values,value,idx=false){
  const easyTypes={"지출결의서":"돈 쓰기","콘텐츠 게재":"사진이나 글 올리기","계약 검토":"약속 내용 살피기","제품 출시":"새 서비스 열기","일반 품의":"다른 부탁"};
- return `<label>${label}<select name="${name}">${values.map((v,i)=>`<option value="${idx?i:esc(v)}" ${String(idx?i:v)===String(value)?'selected':''}>${esc(ui.easy && name==='type'?easyTypes[v]:v)}</option>`).join('')}</select></label>`
+ return `<label>${label}<select name="${name}">${values.map((v,i)=>`<option value="${idx?i:esc(v)}" ${String(idx?i:v)===String(value)?'selected':''}>${esc(name==='project'?projectName(v)+(v!==projectName(v)?' (기존 기록)':''):ui.easy && name==='type'?easyTypes[v]:v)}</option>`).join('')}</select></label>`
 }
 function input(name,label,v='',attrs=''){
  return `<label>${label}<input name="${name}" value="${esc(v)}" ${attrs}></label>`
@@ -856,10 +881,11 @@ function putRow(k,r,event,extras={}){
 }
 function editRow(k,old={},preset={}){
  const task=k==='tasks',deal=k==='deals',doc=k==='docs';
- const r={date:today,team:Number(ui.team||0),project:ui.project||company.options.projects[0],stage:0,log:[],replies:[],amount:0,...old,...preset};
+ const project=company.options.projects.includes(ui.project)?ui.project:company.options.projects[0];
+ const r={date:today,team:ui.team!==''?Number(ui.team):company.portfolio.find(p=>p.name===project)?.team??0,project,stage:0,log:[],replies:[],amount:0,...old,...preset};
  const workers=t=>selectField('worker',alt('실무 담당 · Gemini','누가 자료를 모을까요?'),company.units[t].staff.slice(2).map(p=>p.name+' · '+p.roles),r.worker===3?1:0,true);
  const fields=`${input("title",deal?alt("구단 · 거래처","어떤 팀인가요?"):doc?alt("문서 제목","무엇을 허락받을까요?"):alt("업무명","어떤 일을 할까요?"),r.title,'required maxlength="120"')}
- <div class="form-grid">${selectField('project',alt('사업','어느 일인가요?'),company.options.projects,r.project)}${selectField('team',alt('주관 부서','어느 팀이 맡나요?'),company.units.map(u=>u.name),r.team,true)}</div>
+ <div class="form-grid">${selectField('project',alt('사업','어느 일인가요?'),[...new Set([...company.options.projects,r.project])],r.project)}${selectField('team',alt('주관 부서','어느 팀이 맡나요?'),company.units.map(u=>u.name),r.team,true)}</div>
  ${task?`<div id="workers">${workers(r.team)}</div>`:''}
  ${doc?selectField('type',alt('문서 양식','무슨 부탁인가요?'),['지출결의서','콘텐츠 게재','계약 검토','제품 출시','일반 품의'],r.type):''}
  ${deal?input("contact",alt("담당자 또는 부서","누구와 이야기하나요?"),r.contact,'maxlength="80"')+selectField('stage',alt('영업 단계','어디까지 했나요?'),ui.easy?simple.deals:stages.deals,r.stage,true):''}
@@ -879,12 +905,18 @@ function editRow(k,old={},preset={}){
    if(doc&&r.stage===3)row.stage=0;
    putRow(k,row,(old.id?'수정':ui.route==='operations'?'전사 운영실 배정 · '+company.units[row.team].staff[row.worker].name:'등록')+' · '+stateName(k,row.stage));
  });
- if(task)$('[name=team]',panel).onchange=e=>$('#workers',panel).innerHTML=workers(+e.target.value);
+ const teamSelect=$('[name=team]',panel);
+ if(task)teamSelect.onchange=e=>$('#workers',panel).innerHTML=workers(+e.target.value);
+ if(!old.id)$('[name=project]',panel).onchange=e=>{
+   const p=company.portfolio.find(p=>p.name===e.target.value);
+   teamSelect.value=String(p?.team??0);
+   if(task)$('#workers',panel).innerHTML=workers(+teamSelect.value);
+ };
 }
 function promptFor(r,step){
- const p=staffFor(r,step);
+ const p=staffFor(r,step),biz=company.portfolio.find(b=>b.name===projectName(r.project));
  return [`[풋볼컬러스 / ${company.units[r.team].name}] ${p.name} · ${p.model} ${p.title}`,
- '업무 '+r.title,'프로젝트 '+r.project+' / 기한 '+r.date,'담당 범위 '+p.roles,'요청 사항 '+(r.notes||'미기재'),r.source&&'참고 자료 '+r.source,
+ '업무 '+r.title,'프로젝트 '+projectName(r.project)+' / 기한 '+r.date,biz&&'사업 역할 '+biz.work,biz&&'사용 도구 '+biz.tools.join(', '),'담당 범위 '+p.roles,'요청 사항 '+(r.notes||'미기재'),r.source&&'참고 자료 '+r.source,
  ...r.replies.slice(0,step).map((v,i)=>stages.tasks[i]+' 결과\n'+v),
  ['확인된 사실과 추정을 구분하고 출처와 초안을 정리하세요.','앞 단계의 근거를 대조하고 실제 완성본과 검증 결과를 제출하세요.','결과를 검토하고 오류, 보완점, 최종 권고와 대표 결정 사항을 구분하세요.'][step],
  '외부 발송이나 유료 집행은 하지 마세요. 다음 담당자에게 넘길 결과를 짧게 정리하세요.'].filter(Boolean).join('\n\n')
@@ -892,7 +924,7 @@ function promptFor(r,step){
 function detail(k,r){
  const task=k==='tasks',deal=k==='deals',doc=k==='docs',s=r.stage;
  const canEdit=(!doc||s===0||s===3)&&(!task||s<4);
- const line=`<p class="note">${esc(r.project)} · ${company.units[r.team].name} · ${stateName(k,s)}<br>${deal?'다음 연락':'기한'} ${esc(r.date)}　${task?esc(r.priority):formatWon(r.amount)} ${doc?esc(r.type):esc(r.contact)}</p><p class="pre">${esc(r.notes)}</p>`;
+ const line=`<p class="note">${esc(projectName(r.project))} · ${company.units[r.team].name} · ${stateName(k,s)}<br>${deal?'다음 연락':'기한'} ${esc(r.date)}　${task?esc(r.priority):formatWon(r.amount)} ${doc?esc(r.type):esc(r.contact)}</p><p class="pre">${esc(r.notes)}</p>`;
  let content='';
  if(task){
    content=`<div class="steps">${[staffFor(r,0),staffFor(r,1),staffFor(r,2),{name:'이중협',model:'대표'}].map((p,i)=>`<span class="${s===i?'now':''}">${p.model}<br>${p.name}</span>`).join('')}</div>
@@ -976,9 +1008,14 @@ document.addEventListener('click',async e=>{
  if(a==='close')return panel.close();
  if(a==='brief')return briefDialog();
  if(a==='meeting')return openForm('schedules',{date:today,owner:company.ceo,category:'경영·AI관리',priority:'P1',status:'todo'});
+ if(a==='project-task'){
+   const p=company.portfolio[+i];
+   const g=dailyPlan(store.state,company,today).groups[p.team];
+   return editRow('tasks',{}, {team:p.team,worker:g.worker,project:p.name});
+ }
  if(a==='delegate'){
    const g=dailyPlan(store.state,company,today).groups[+team];
-   return editRow('tasks',{}, {team:+team,worker:g.worker,project:['전사공통','유스미디어','DEEP','SPOT'][+team]});
+   return editRow('tasks',{}, {team:+team,worker:g.worker,project:company.portfolio.find(p=>p.team===+team)?.name||'전사공통'});
  }
  if(a==='protect')return protect();
  if(a==='lock')return lock();
@@ -990,7 +1027,7 @@ document.addEventListener('click',async e=>{
    openPanel(p.name+' · '+p.model,`<p>${u.name} · ${p.title} · ${p.gender} · ${p.age}세</p><h3>${p.roles}</h3><textarea readonly rows="6">${txt}</textarea>${operate('profile','역할 요청문 복사')}${operate('assign','이 부서에 업무 등록','',true)}`);
    panel.onclick=async ev=>{
      if(ev.target.dataset.do==='profile'){await copyText(txt,'요청문을');ev.target.textContent='복사 완료'}
-     if(ev.target.dataset.do==='assign')editRow('tasks',{}, {team:+team,worker:+i===3?3:2})
+     if(ev.target.dataset.do==='assign')editRow('tasks',{}, {team:+team,worker:+i===3?3:2,project:company.portfolio.find(p=>p.team===+team)?.name||'전사공통'})
    }
  }
 });
@@ -1025,7 +1062,7 @@ function easyLedger(){
  ${rows.map(r=>`<button class="line" data-action="edit" data-kind="ledger" data-id="${esc(r.id)}"><span>${esc(fmtDay(r.date))}</span><b>${esc(r.item)}</b><span>${r.type==='income'?'받음':'씀'} · ${formatWon(r.amount)}</span></button>`).join('')||empty('아직 적은 돈이 없어요.')}<p class="hint">기록을 누르면 고칠 수 있어요. 기록을 지우려면 회사 내부 화면의 재정장부를 열어 주세요.</p></section>`
 }
 function easyOrg(){
- return `<h2>어떤 일을 맡길까요?</h2><div class="walk">${['축구팀에 보낼 제안서를 쓰고 돈을 관리해요.','선수를 만나 이야기하고 기사를 만들어요.','경기를 다시 보며 좋은 작전을 연구해요.','팀을 찾는 사이트와 분석 도구를 만들어요.'].map((desc,i)=>`<div><h3>${company.units[i].name}</h3><p>${desc}</p></div>`).join('')}</div>`
+ return `<h2>어떤 일을 맡길까요?</h2><div class="walk">${['축구팀에 보낼 제안서를 쓰고 돈을 관리해요.','유스 사이트를 운영하고 매거진에 인터뷰를 실어요.','코치들이 경기를 분석하고 훈련 자료와 전술 영상을 만들어요.','경기 분석, 선수 영상 편집, 장면 분류 도구를 만들어요.'].map((desc,i)=>`<div><h3>${company.units[i].name}</h3><p>${desc}</p></div>`).join('')}</div>`
 }
 function easyData(){
  return `<section class="focus"><h2>1. 내 기록 잠그기</h2><p>함께 쓰는 기기에서는 비밀번호를 정해 두세요. 잊으면 다시 찾을 수 없어요.</p><br>${safe.protected?operate("lock","잠그기"):operate("protect","비밀번호 정하기")}</section>
@@ -1044,7 +1081,7 @@ function tabLine(){
 }
 window.addEventListener('resize',tabLine);
 document.fonts.ready.then(tabLine);
-const views={operations,dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:()=>ui.easy?easyLedger():viewLedger(),org,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
+const views={operations,dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:()=>ui.easy?easyLedger():viewLedger(),org,tools:toolsView,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
 function render(){
  const home=ui.route==='company';
  const mode=home?0:ui.easy?2:1;
@@ -1056,7 +1093,7 @@ function render(){
  $('#endcap').innerHTML=home?'<button class="pill dark" data-jump="contact">제휴 문의 <span>↗</span></button>':safe.protected?(safe.locked?operate('protect','잠금 해제'):operate('lock','잠그기')):operate('protect','잠금 설정');
  document.title=(home?'Football Colors':label(ui.route))+' | 풋볼컬러스';
  main.className=home?'landing':ui.easy?'easy':'office';
- if(home){main.innerHTML=homepage();return}
+ if(home){main.innerHTML=homepage(company,esc);return}
  if(safe.locked){main.innerHTML=`<div class="locked"><img src="assets/icon.svg" width="64" alt=""><h1>개인 기록이 잠겨 있습니다</h1><p>이 기기의 보관함을 열어 주세요.</p>${operate('protect','비밀번호 입력','',true)}</div>`;return}
  main.innerHTML=`<div class="shell"><aside><h2>${alt('업무 공간','쉬운 회사 생활')}</h2><nav class="rail" aria-label="업무 메뉴">${modules.map(([id,a,b,path])=>`<a href="${link(id)}" ${(id===ui.route||id==='org'&&ui.route==='operations')?'aria-current="page"':''}>${icon(path)}${alt(a,b)}</a>`).join('')}</nav>
  <p class="local">${safe.protected?'암호화 저장':'잠금 미설정'}<br>이 브라우저에만 저장</p></aside>
@@ -1084,9 +1121,10 @@ $('#tabs').onkeydown=e=>{
 
 async function start() {
   try {
-    const res = await fetch('data/company.json?v=coo1');
+    const res = await fetch('data/company.json?v=six1');
     if (!res.ok) throw new Error(String(res.status));
     company = await res.json();
+    company.options.projects = [...company.portfolio.map(p=>p.name),'전사공통'];
   } catch {
     main.innerHTML = `<p class="empty">회사 정보를 불러오지 못했습니다. 파일을 직접 열지 말고 <code>npm run dev</code>로 실행하세요.</p>`;
     return;
