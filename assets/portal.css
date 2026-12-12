@@ -239,3 +239,8 @@ aside h2,.local{display:none}.canvas{padding:22px 4vw 72px}.lane{min-height:160p
 .sync-source p,.sync-help{font-size:13px;color:#595b52;margin:0;line-height:1.6}
 .sync-frame{display:block;border:1px solid #17171124;border-radius:18px;width:100%;height:clamp(535px,73vh,910px);background:white;margin-bottom:12px}
 @media(max-width:580px){.sync-source button{padding:9px 12px;font-size:13px}.sync-frame{border-radius:12px;height:76dvh;min-height:490px}}
+
+.schedule-source{margin-bottom:18px}
+.schedule-frame{height:clamp(570px,76dvh,940px)}
+.calendar-frame{display:block;border:0;border-radius:0;background:transparent;height:clamp(650px,79dvh,1100px)}
+@media(max-width:680px){.schedule-source{gap:9px}.schedule-source p{font-size:12px}.schedule-frame{height:78dvh;min-height:520px}}

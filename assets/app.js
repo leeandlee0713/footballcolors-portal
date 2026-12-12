@@ -397,8 +397,8 @@ function viewData() {
   return `
   <section>
     <h2>데이터가 있는 곳</h2>
-    <p class="prose">업무·결재·영업 기록과 일정·장부의 ‘이 브라우저 기록’은 <strong>지금 쓰는 이 브라우저</strong>에만 저장됩니다. 인터넷으로 전송되지 않고 GitHub 저장소에도 올라가지 않습니다.
-    브라우저 데이터를 지우면 이 기록도 사라집니다. 노션 연동 기록은 노션에서 별도로 관리하며 아래 백업·복원 대상에서 제외됩니다. 백업 파일을 정기적으로 내려받아 두세요.</p>
+    <p class="prose">업무·결재·영업 기록, 기존 브라우저 일정과 장부의 ‘이 브라우저 기록’은 <strong>지금 쓰는 이 브라우저</strong>에만 저장됩니다. 인터넷으로 전송되지 않고 GitHub 저장소에도 올라가지 않습니다.
+    브라우저 데이터를 지우면 이 기록도 사라집니다. 캘린더와 Notion 일정목록, 노션 장부는 노션에서 관리하며 아래 백업·복원 대상에서 제외됩니다. 백업 파일을 정기적으로 내려받아 두세요.</p>
     <dl class="facts">
       <dt>일정</dt><dd>${schedules.length}건</dd>
       <dt>업무 · 결재 · 영업</dt><dd>${store.state.tasks.length} · ${store.state.docs.length} · ${store.state.deals.length}건</dd><dt>재정장부</dt><dd>${ledger.length}건</dd>
@@ -701,7 +701,7 @@ const helpers={
  operations:'한지훈 부사장은 대표의 약속과 각 팀이 맡은 일을 확인해요. 새 일을 맡기려면 아래에서 팀을 고르세요.',
  dashboard:'오늘 해야 할 일과 허락을 기다리는 일을 한눈에 봐요. 여기서 적은 내용은 회사 내부 화면에도 그대로 보여요.',
  tasks:'경기 기사를 만든다고 해 볼까요? 자료를 모으고, 글을 쓰고, 마지막으로 틀린 부분을 찾아요. 일을 누르면 다음 친구에게 보낼 말을 복사할 수 있어요.',
- schedule:'노션의 일정·과제·루틴을 살펴보고, 항목을 눌러 고칠 수 있어요.',
+ schedule:'목록에서 루틴·일정·과제를 따로 보거나 캘린더의 날짜를 눌러 새 약속을 적을 수 있어요.',
  docs:'팀에서 돈을 쓰거나 중요한 글을 올리기 전에 대표에게 먼저 물어봐요. 허락을 받아도 돈이 저절로 나가지는 않아요.',
  ledger:'노션 전표를 눌러 자세히 살펴보세요. 수익과 비용은 확인이 끝난 전표만 더해요.',
  deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
@@ -1082,11 +1082,39 @@ function tabLine(){
 window.addEventListener('resize',tabLine);
 document.fonts.ready.then(tabLine);
 const views={operations,dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:()=>ui.easy?easyLedger():viewLedger(),org,tools:toolsView,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
+const syncOrigin='https://fc-notion-sync.wndguq2934.workers.dev';
+function scheduleFrame(){
+ const calendar=ui.scheduleView==='calendar';
+ return `<section class="sync-source schedule-source">
+ <div role="group" aria-label="일정 보기"><button type="button" data-view="list" aria-pressed="${!calendar}">Notion 일정목록</button><button type="button" data-view="calendar" aria-pressed="${calendar}">캘린더</button></div>
+ <p>두 화면은 같은 노션 원본을 사용합니다. 변경 사항은 저장 즉시 반영됩니다.</p>
+ </section>
+ <iframe class="sync-frame schedule-frame${calendar?' calendar-frame':''}" src="${syncOrigin}/schedule#${calendar?'calendar':'list'}" title="${calendar?'캘린더':'Notion 일정목록'}" referrerpolicy="no-referrer" allow="clipboard-write 'src'; camera 'none'; microphone 'none'; geolocation 'none'"></iframe>
+ <p class="sync-help">등록된 브라우저에서 1분마다 동기화됩니다. 날짜가 없는 항목은 Notion 일정목록에서 확인하세요.</p>`;
+}
+function sendScheduleView(){
+ const frame=$('.schedule-frame');
+ if(frame?.contentWindow)frame.contentWindow.postMessage('fc:'+ui.scheduleView,syncOrigin);
+}
+main.addEventListener('click',e=>{
+ const b=e.target.closest('.schedule-source button[data-view]');
+ if(!b||ui.route!=='schedule'||b.getAttribute('aria-pressed')==='true')return;
+ ui.scheduleView=b.dataset.view;
+ const frame=$('.schedule-frame'),calendar=ui.scheduleView==='calendar';
+ document.querySelectorAll('.schedule-source button[data-view]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));
+ frame.title=b.textContent;
+ frame.classList.toggle('calendar-frame',calendar);
+ history.replaceState(null,'',link('schedule')+(calendar?'/calendar':''));
+ const switcher=$('.pagehead a');
+ if(switcher)switcher.href='#/'+(ui.easy?'':'easy/')+'schedule'+(calendar?'/calendar':'');
+ sendScheduleView();
+});
 function connectedView(){
  const local = ui.localOnly;
  const route=ui.route;
- if(!['schedule','ledger'].includes(route))return views[route]();
- const source='https://fc-notion-sync.wndguq2934.workers.dev/'+route;
+ if(route==='schedule')return scheduleFrame();
+ if(route!=='ledger')return views[route]();
+ const source=syncOrigin+'/'+route;
  return `<section class="sync-source">
  <div role="group" aria-label="기록 선택"><button type="button" data-source="notion" aria-pressed="${!local}">Notion 연동</button><button type="button" data-source="local" aria-pressed="${!!local}">이 브라우저 기록</button></div>
  <p>${local?'이곳의 변경은 이 브라우저에만 저장됩니다.':'노션 원본을 1분마다 확인합니다. 저장한 변경은 원본에 바로 반영됩니다.'}</p>
@@ -1115,6 +1143,10 @@ function render(){
  <div class="canvas"><div class="pagehead"><h1>${label(ui.route)}</h1><span>${today.replaceAll('-','.')}　·　<a href="#/${ui.easy?'':'easy/'}${ui.route}">${alt('쉽게 보기','업무용 보기')} ↗</a></span></div>
  ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'브라우저 보관함 요약입니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.':'이 요약에는 브라우저 기록만 표시됩니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.'}</p>`:''}
  ${connectedView()}</div></div>`;
+ if(ui.route==='schedule'){
+   $('.schedule-frame')?.addEventListener('load',sendScheduleView);
+   if(ui.scheduleView==='calendar')$('.pagehead a').href+='/calendar';
+ }
  $('.rail [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 async function onRoute(){
@@ -1125,7 +1157,7 @@ async function onRoute(){
   if(!await safe.close()){toast('저장을 마치지 못했습니다. 기록을 먼저 백업하세요.');return}
   store=null;
  }
- wipe();ui.localOnly=false;ui.easy=easy;ui.route=Object.hasOwn(views,id)?id:'company';ui.team='';ui.project='';
+ wipe();ui.localOnly=false;ui.scheduleView=id==='schedule'&&parts[easy?2:1]==='calendar'?'calendar':'list';ui.easy=easy;ui.route=Object.hasOwn(views,id)?id:'company';ui.team='';ui.project='';
  render();window.scrollTo(0,0);main.focus({preventScroll:true})
 }
 $('#tabs').onkeydown=e=>{
