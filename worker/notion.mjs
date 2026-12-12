@@ -68,16 +68,18 @@ function fields(schema,input,allowed) {
   if (!Object.keys(out).length) stop("변경된 항목이 없습니다.");
   return out;
 }
-async function handle(env, q) {
+async function handle(env, q, trace={}) {
+  trace.step="원본 설정";
   const key=q.area;
   if (!["schedule","ledger"].includes(key)) bad();
   const sch=key==="schedule";
   const sources=typeof env.SOURCES==="string"?JSON.parse(env.SOURCES):env.SOURCES;
-  if (!env.NOTION_TOKEN || !sources) stop("서버에 노션 연결이 설정되지 않았습니다.",503);
+  if (!/^(ntn_|secret_)[a-zA-Z0-9_-]{28,}$/.test(env.NOTION_TOKEN||"") || !sources) stop("서버에 노션 연결이 설정되지 않았습니다.",503);
   let calls=0;
   async function api(path,method="GET",data,attempt=0) {
     if (++calls>46) stop("조회 분량이 큽니다. 노션에서 직접 확인하세요.",503);
-    const res=await fetch("https://api.notion.com/v1/"+path,{method,redirect:"error",headers:{
+    trace.step="Notion API · "+path.split("/")[0]+" · 요청 "+calls;
+    const res=await fetch("https://api.notion.com/v1/"+path,{method,redirect:"manual",headers:{
       Authorization:"Bearer "+env.NOTION_TOKEN,"Notion-Version":"2025-09-03","Content-Type":"application/json"
     }, body:data?JSON.stringify(data):undefined});
     if (res.status===429 && attempt<3) {
@@ -85,6 +87,7 @@ async function handle(env, q) {
       return api(path,method,data,attempt+1);
     }
     if (!res.ok) stop(({401:"노션 연결 키를 확인하세요.",403:"노션에서 연결 권한을 확인하세요.",404:"노션 원본에 접근할 수 없습니다. 연결 범위를 확인하세요.",400:"노션에서 입력 형식이나 속성을 확인하세요.",409:"동시에 수정 중입니다. 다시 불러오세요.",429:"요청이 많습니다. 잠시 후 새로고침하세요."})[res.status]||"노션 응답이 지연됩니다. 저장 여부를 확인하세요.",502);
+    trace.step+=" · 응답 확인";
     return res.json();
   }
   async function source(name) {
@@ -146,10 +149,10 @@ async function handle(env, q) {
     if (list.length!==2 || !list.every(x=>q.rows.some(r=>same(x,r)))) conflict();
     const d=list.find(r=>r.차변>0&&!r.대변), c=list.find(r=>r.대변>0&&!r.차변);
     if (!d || !c || d.차변!==c.대변 || q.value===d.차변) bad();
-    await patch(d.id,fields(schema,{차변:q.value},["차변"]));
+    const edited=pack(await patch(d.id,fields(schema,{차변:q.value},["차변"])));
     try {
       const check=await live();
-      if (check.length!==2 || !check.some(x=>same(x,c)) || !check.some(x=>x.id===d.id && x.차변===q.value)) conflict();
+      if (check.length!==2 || !check.some(x=>same(x,c)) || !check.some(x=>same(x,edited) && x.차변===q.value && !x.대변)) conflict();
       await patch(c.id,fields(schema,{대변:q.value},["대변"]));
     } catch { stop("차변만 반영됐을 수 있습니다. 노션에서 이 전표의 양쪽 금액을 확인하세요. 불균형 전표는 합계에서 제외됩니다.",409) }
     return {ok:true};
@@ -231,7 +234,8 @@ const client = String.raw`async function start() {
       $("#list").innerHTML='<section class="lock"><h2>기기 등록이 필요합니다</h2><p>등록된 브라우저에서만 노션 기록을 읽고 수정할 수 있습니다.</p><details><summary>브라우저 등록 코드</summary><code>'+fp+'</code><p>관리자는 본인이 사용하는 기기의 코드만 서버의 DEVICES 목록에 추가하세요. 등록 후 새로고침해 주세요.</p></details></section>';
       throw Error("미등록 기기 · 비공개");
     }
-    const out=await res.json().catch(()=>({}));
+    const out=await res.json().catch(()=>{throw Error("서버 응답 형식이 올바르지 않습니다. 새로고침하세요.")});
+    if(res.ok && op==="list" && !Array.isArray(out.items))throw Error("목록을 받지 못했습니다. 다시 조회하세요.");
     if(!res.ok) throw Error(out.error||"노션 연결에 실패했습니다.");
     return out;
   }
@@ -291,6 +295,7 @@ const client = String.raw`async function start() {
     $("#search").oninput=e=>{search=e.target.value;draw()};
     $("#new").onclick=()=>edit();
   }
+  let pendingEdit=null;
   async function load(force=false){
     if(busy||$("#edit").open||document.hidden&&!force)return;
     busy=true;$("#refresh").disabled=true;
@@ -304,10 +309,20 @@ const client = String.raw`async function start() {
       $("#info").className="up";
       $("#info").textContent="연결됨 · "+new Date(updated).toLocaleTimeString("ko-KR",{hour12:false,timeZone:"Asia/Seoul"})+" 기준";
     } catch(e){err(e.message+(data?" · 직전 조회 결과 표시 중":""))}
-    finally {busy=false;$("#refresh").disabled=false}
+    finally {
+      busy=false;$("#refresh").disabled=false;
+      const next=pendingEdit;pendingEdit=null;
+      if(next && data && live) {
+        const r=next.id?data.items.find(item=>item.id===next.id):null;
+        const group=next.pair?groupEntries(data.items).find(g=>g.rows.includes(r)):null;
+        if (next.id&&!r || next.pair&&(!group?.balanced || group.rows.length!==2)) err("기록이 변경됐습니다. 새 목록에서 선택하세요.");
+        else edit(r,group);
+      }
+    }
   }
   function edit(r,pair){
-    if(busy||!live)return;
+    if(!live || $("#edit").open)return;
+    if(busy){pendingEdit={id:r?.id,pair:!!pair};return}
     const dialog=$("#edit"),current=r||{},nonce=crypto.randomUUID();
     const oldDate=sch?current.날짜:null;
     const label=(k,html,title=k)=>'<label>'+esc(title)+html+'</label>';
@@ -410,12 +425,13 @@ export default {
     if(req.method!=="POST" || url.pathname!=="/sync")return send({},404);
     if(req.headers.get("Origin")!==url.origin || req.headers.get("Content-Type")!=="application/json")return send({},403);
     if(Number(req.headers.get("Content-Length"))>48000)return send({},413);
+    const trace={step:"인증"};
     try {
       const body=await req.text();
       if(body.length>48000 || !await authorized(req,env,body))return send({},403);
-      return send(await handle(env,JSON.parse(body)));
+      return send(await handle(env,JSON.parse(body),trace));
     } catch(e) {
-      return e.known?send({error:e.message},e.status):send({error:"연결 오류입니다. 다시 조회해 저장 여부를 확인하세요."},502);
+      return e.known?send({error:e.message},e.status):send({error:"연결 오류 · "+trace.step+" ("+(e instanceof SyntaxError?"형식":e instanceof TypeError?"처리":"통신")+")"},502);
     }
   }
 };
