@@ -1314,10 +1314,10 @@ function ledgerFrame(){
  }
  return `<section class="sync-source ledger-source">
  <nav aria-label="재정장부 보기">${buttons}</nav>
- <p>${report?'Notion 장부로 만든 내부 검토용 모의 공시입니다. 외부로 제출되지 않습니다.':'허용된 전표를 거래일시 최신순으로 표시합니다. 편집 권한으로 저장하면 원본에 반영됩니다.'}</p>
+ <p>${report?'Notion 장부로 만든 내부 검토용 모의 공시입니다. 외부로 제출되지 않습니다.':'등록된 기기에서 패스키 없이 전표를 최신순으로 조회할 수 있습니다.'}</p>
  </section>
  <iframe class="sync-frame ledger-frame" src="${src}" title="${title}" referrerpolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'"></iframe>
- <p class="sync-help">등록된 기기에서 대표 패스키로 인증해 주세요. 인증은 15분간 유지됩니다. <a href="${src}" rel="noopener noreferrer" target="_blank">새 탭에서 열기 ↗</a></p>`;
+ <p class="sync-help">${report?'등록 기기에서 대표 패스키로 인증해 주세요. 인증은 15분간 유지됩니다.':'전표 추가·수정은 ‘패스키로 편집’을 누른 뒤 진행해 주세요. 저장하면 Notion 원본에 반영됩니다.'} <a href="${src}" rel="noopener noreferrer" target="_blank">새 탭에서 열기 ↗</a></p>`;
 }
 function connectedView(){
  return ui.route==='schedule'?scheduleFrame():views[ui.route]();

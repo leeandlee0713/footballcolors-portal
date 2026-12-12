@@ -253,3 +253,44 @@ test('financial data is unavailable through the schedule route and vice versa',a
   assert.equal((await dispatch(...await signed('schedule'))).status,403);
   assert.equal(calls.length,0);
 });
+
+const deviceSettings={assertion:'',env:{
+  OWNER_PASSKEY:'FC1-synthetic',FINANCE_CHALLENGE_KEY:Buffer.alloc(32,7).toString('base64url')
+}};
+test('enrolled devices can read all ledger groups with only display fields and no source identifiers',async()=>{
+  const {dispatch,entries,calls}=fixture();
+  const result=await dispatch(...await signed('ledger'),deviceSettings);
+  assert.equal(result.status,200);
+  assert.match(result.headers.get('Cache-Control'),/no-store/);
+  const read=await result.json();
+  assert.equal(read.deviceView,true);
+  assert.equal(read.readOnly,true);
+  assert.equal(read.items.length,entries.length);
+  assert.deepEqual(new Set(read.groups.map(g=>g.scope)),new Set(['생활','사업','공통','혼합','미분류']));
+  assert.deepEqual(read.groups.flatMap(g=>g.ids),read.items.map(r=>r.id));
+  assert.equal(read.items[0].기록,'예시 구매');
+  assert(read.items.every(r=>r.계정명));
+  assert(!read.accounts&&!read.months&&!read.sections);
+  assert.doesNotMatch(JSON.stringify(read),/판단근거|PRIVATE-MEMO|결산월|증빙|FINANCE_USERS|OWNER_PASSKEY/);
+  assert(entries.every(r=>!JSON.stringify(read).includes(r.id)));
+  assert(calls.every(([path,method])=>method==='GET'||(method==='POST'&&path.endsWith('/query'))));
+});
+
+test('the registered-device exception never authorizes reports, writes or unsigned lookups',async()=>{
+  const {dispatch,calls}=fixture();
+  for(const [area,op] of [['disclosure','list'],['ledger','edit'],['ledger','amount'],['ledger','create'],['ledger','trashCompletedTasks']]){
+    const [req,device]=await signed(area,op);
+    const res=await dispatch(req,device,deviceSettings);
+    assert.equal(res.status,401);
+    assert((await res.json()).challenge);
+  }
+  const [unknown]=await signed('ledger');
+  assert.equal((await dispatch(unknown,'',deviceSettings)).status,403);
+  const [unsigned,id]=await signed('ledger');
+  unsigned.headers.delete('X-Sign');
+  assert.equal((await dispatch(unsigned,id,deviceSettings)).status,403);
+  assert.equal(calls.length,0);
+  const [bad,key]=await signed('ledger');
+  bad.headers.set('X-Owner-Proof','invalid');
+  assert.equal((await (await dispatch(bad,key,deviceSettings)).json()).readOnly,true);
+});

@@ -72,6 +72,27 @@ function fields(schema,input,allowed) {
   if (!Object.keys(out).length) stop("변경된 항목이 없습니다.");
   return out;
 }
+// The two ledger tabs share one query. A device signature alone never grants
+// a report, a write operation, or the owner's full editing payload.
+const isLedgerList=q=>q?.area==="ledger"&&q.op==="list";
+function deviceLedger(groups,accounts){
+  const titles=new Map(accounts.map(a=>[a.id,a.title]));
+  const items=[];
+  const summaries=groups.map(g=>{
+    const ids=g.rows.map(r=>{
+      // The client only needs a local join key, not a Notion page ID.
+      const id=String(items.length);
+      items.push({id,기록:r.기록,거래일시:r.거래일시,전표번호:r.전표번호,생활사업:r.생활사업,
+        상태:r.상태,차변:r.차변,대변:r.대변,계정구분:r.계정구분,계정명:titles.get(r.계정?.[0])});
+      return id;
+    });
+    const {scope,day,time,ok,balanced,linked,imbalance,pending,debit,credit,income,cost}=g;
+    return {ids,scope,day,time,ok,balanced,linked,imbalance,pending,debit,credit,income,cost};
+  });
+  const categories=[...new Set(items.map(r=>r.계정구분).filter(Boolean))];
+  return {items,groups:summaries,options:{계정구분:categories},readOnly:true,deviceView:true};
+}
+
 async function handle(env, q, role, trace={}) {
   trace.step="원본 설정";
   const reports=q.area==="disclosure";
@@ -79,7 +100,11 @@ async function handle(env, q, role, trace={}) {
   const key=reports?"ledger":q.area;
   if (!["schedule","ledger"].includes(key)) bad();
   const sch=key==="schedule";
-  if(!sch&&role!=="owner"&&!(q.op==="list"&&(reports||role==="finance")))stop("열람 범위를 확인하세요.",403);
+  if(!sch&&role!=="owner"){
+    const allowed=role==="device"?isLedgerList(q):
+      q.op==="list"&&(role==="finance"||(role==="operations"&&reports));
+    if(!allowed)stop("열람 범위를 확인하세요.",403);
+  }
   const sources=typeof env.SOURCES==="string"?JSON.parse(env.SOURCES):env.SOURCES;
   if (!/^(ntn_|secret_)[a-zA-Z0-9_-]{28,}$/.test(env.NOTION_TOKEN||"") || !sources) stop("서버에 노션 연결이 설정되지 않았습니다.",503);
   let calls=0;
@@ -185,6 +210,7 @@ async function handle(env, q, role, trace={}) {
     if(sch)return {items,options:options(schema)};
     const accounts=await related("accounts"),months=await related("months");
     const groups=vouchers(items,accounts,months);
+    if(role==="device")return deviceLedger(groups,accounts);
     if(reports)return disclosures(env,groups,months,role);
     const packGroups=arr=>arr.map(({rows,...summary})=>({...summary,ids:rows.map(r=>r.id)}));
     if(role==="finance"){
@@ -523,7 +549,7 @@ const client = String.raw`async function start() {
   }
   // Session proof is bound to the enrolled device and verified on every request.
   const sessionKey="fc-finance-passkey-v1";
-  let proof,expiryTimer,loginWindow,loginChallenge,sessionGeneration=0;
+  let proof,expiryTimer,loginWindow,loginChallenge,editChallenge,sessionGeneration=0;
   function forgetOwner(){
     proof=null;
     sessionGeneration++;
@@ -543,7 +569,7 @@ const client = String.raw`async function start() {
     expiryTimer=setTimeout(endSession,p.issued+900000-Date.now());
     if(!$("#end-session")){
       const end=document.createElement("button");
-      end.id="end-session";end.textContent="잠그기";end.onclick=endSession;
+      end.id="end-session";end.textContent=reports?"잠그기":"편집 잠그기";end.onclick=endSession;
       $("#refresh").before(end);
     }
   }
@@ -562,14 +588,17 @@ const client = String.raw`async function start() {
       }
     });
   }
-  function promptOwner(c){
+  function openOwner(c){
+    if(!c||Date.now()>c.expires-60000){load(true);return}
     loginChallenge=c;
+    loginWindow=window.open("/owner-register#sign","_blank","popup,width=500,height=600");
+    const message=loginWindow?"인증 창에서 본인 확인을 진행해 주세요.":"이 사이트에서 팝업을 허용하고 다시 시도해 주세요.";
+    if($("#owner-help"))$("#owner-help").textContent=message;
+    else if(!loginWindow)feedback(message,true);
+  }
+  function promptOwner(c){
     $("#list").innerHTML='<section class="lock"><h2>대표 패스키 확인</h2><p>등록된 기기입니다. 대표 패스키로 본인을 확인하면 발급 시점부터 15분 동안 재정 자료를 열 수 있습니다.</p><button class="primary" id="owner-login">패스키로 열기</button><p id="owner-help" role="status"></p></section>';
-    $("#owner-login").onclick=()=>{
-      if(Date.now()>c.expires-60000){load(true);return}
-      loginWindow=window.open("/owner-register#sign","_blank","popup,width=500,height=600");
-      $("#owner-help").textContent=loginWindow?"인증 창에서 본인 확인을 진행해 주세요.":"이 사이트에서 팝업을 허용하고 다시 시도해 주세요.";
-    };
+    $("#owner-login").onclick=()=>openOwner(c);
   }
   async function request(op,params={}) {
     const generation=sessionGeneration;
@@ -590,7 +619,7 @@ const client = String.raw`async function start() {
           }
         }
       }
-      $("#list").innerHTML='<section class="lock"><h2>열람 권한을 확인하세요</h2><p>'+(sch?"등록된 브라우저에서만 Notion 자료를 열 수 있습니다.":"등록 기기와 로그인 계정의 재정 열람 권한이 모두 필요합니다.")+'</p><details><summary>브라우저 등록 코드</summary><code>'+fp+'</code><p>관리자는 본인이 사용하는 기기의 코드만 서버의 DEVICES 목록에 추가하세요. 등록 후 새로고침해 주세요.</p></details></section>';
+      $("#list").innerHTML='<section class="lock"><h2>열람 권한을 확인하세요</h2><p>'+(sch?"등록된 브라우저에서만 Notion 자료를 열 수 있습니다.":"등록된 브라우저에서만 조회할 수 있습니다. 공시자료와 전표 편집에는 별도 인증이 필요합니다.")+'</p><details><summary>브라우저 등록 코드</summary><code>'+fp+'</code><p>관리자는 본인이 사용하는 기기의 코드만 서버의 DEVICES 목록에 추가하세요. 등록 후 새로고침해 주세요.</p></details></section>';
       if(!sch)loginLink();
       throw Error("인증 또는 열람 권한 확인 필요");
     }
@@ -605,7 +634,7 @@ const client = String.raw`async function start() {
   }
   const amtClass=(v)=>v<0?"down":"up";
   const link=r=>'<a rel="noopener noreferrer" target="_blank" href="https://www.notion.so/'+r.id.replaceAll("-","")+'">노션에서 열기 ↗</a>';
-  const account=r=>data.accounts.find(a=>a.id===r.계정?.[0])?.title||r.계정구분||"미분류";
+  const account=r=>r.계정명||data.accounts?.find(a=>a.id===r.계정?.[0])?.title||r.계정구분||"미분류";
   const empty='<p class="empty">조건에 맞는 기록이 없습니다.</p>';
   // Both views share the authorized Notion result. No record leaves this frame.
   const kinds=["루틴","일정","과제"];
@@ -835,7 +864,8 @@ const client = String.raw`async function start() {
   }
   let category="",scope="";
   const domains=["생활","사업","공통"];
-  const scopeList=()=>data.readOnly?["사업"]:[...new Set([...domains,...data.groups.map(g=>g.scope)])];
+  const businessOnly=()=>data.readOnly&&!data.deviceView;
+  const scopeList=()=>businessOnly()?["사업"]:[...new Set([...domains,...data.groups.map(g=>g.scope)])];
   function voucherCard(g) {
     const first=g.rows[0],title=first.기록||"제목 없음";
     const status=g.imbalance?"차대 불일치":g.ok?(g.pending?"지급수단 미확인":"확정"):!g.balanced?"차대·분류 확인":!g.linked?"계정·월 연결 확인":"확인 필요";
@@ -987,11 +1017,19 @@ const client = String.raw`async function start() {
     const select=sch?kinds:["확정","확인 필요"];
     $("#tools").innerHTML='<div class="actions"><select id="filter" aria-label="구분"><option value="">전체</option>'+opts(select,filter)+'</select><select id="month" aria-label="조회 월"><option value="">모든 달</option>'+opts(months,month)+'</select><input type="search" aria-label="검색" placeholder="'+(sch?"제목·장소·분류 검색":"기록·계정·전표 검색")+'" id="search" value="'+esc(search)+'"><button class="primary" id="new">＋ '+(sch?"새 항목":"새 전표")+'</button></div>';
     if(!sch){
-      if(data.readOnly){
+      const heading=fieldsView?"분야별 재정장부":"Notion 재정장부";
+      $("main > .head b").textContent=heading;
+      if(businessOnly()){
         scope="사업";
         $("main > .head b").textContent="사업 전표 · 조회 전용";
         $("#new").remove();
-      }else $("main > .head b").textContent=fieldsView?"분야별 재정장부":"Notion 재정장부";
+      }else if(data.deviceView){
+        $("main > .head b").textContent=heading+" · 조회 전용";
+        const unlock=$("#new");
+        unlock.id="owner-edit";
+        unlock.textContent="패스키로 편집";
+        unlock.onclick=()=>openOwner(editChallenge);
+      }
       const categories=data.options.계정구분||[];
       if(!categories.includes(category))category="";
       if(!scopeList().includes(scope))scope="";
@@ -1000,7 +1038,7 @@ const client = String.raw`async function start() {
       $("#month").insertAdjacentHTML("afterend",'<select id="scope" aria-label="분야"><option value="">전체 분야</option>'+opts(scopeList(),scope)+'</select>'+
         '<select id="category" aria-label="계정구분"><option value="">모든 계정구분</option>'+opts(categories,category)+'</select>');
       $("#category").onchange=e=>{category=e.target.value;draw()};
-      if(data.readOnly)$("#scope").disabled=true;
+      if(businessOnly())$("#scope").disabled=true;
       $("#scope").onchange=e=>{scope=e.target.value;draw()};
     }
     if(sch&&doneTasks().length){
@@ -1021,7 +1059,16 @@ const client = String.raw`async function start() {
     $("#info").textContent="노션에서 읽는 중…";
     try {
       const result=await request("list");
-      if(!sch&&data&&(data.view!==result.view||data.readOnly!==result.readOnly)){
+      // Refresh the challenge without redrawing a user's search on every poll.
+      if(result.deviceView){
+        editChallenge=result.editChallenge;
+        delete result.editChallenge;
+        if(proof){
+          forgetOwner();
+          feedback("패스키를 확인할 수 없어 조회 전용으로 표시합니다.",true);
+        }
+      }else editChallenge=null;
+      if(!sch&&data&&(data.view!==result.view||data.readOnly!==result.readOnly||data.deviceView!==result.deviceView)){
         filter=month=search=category=scope=view="";
         pendingEdit=null;
         $("#saved").replaceChildren();$("#list").replaceChildren();$("#tools").replaceChildren();
@@ -1204,12 +1251,15 @@ export default {
       let role="schedule";
       if(q?.area!=="schedule"){
         if(env.OWNER_PASSKEY){
-          if(!await verifyOwner(req,env,device))return send(await issueChallenge(env,url.origin,device),401);
-          role="owner";
+          if(await verifyOwner(req,env,device))role="owner";
+          else if(isLedgerList(q))role="device";
+          else return send(await issueChallenge(env,url.origin,device),401);
         }else role=await financeIdentity(req,env,device);
       }
       if(!role)return send({},403);
-      return send(await handle(env,q,role,trace));
+      const result=await handle(env,q,role,trace);
+      if(role==="device")result.editChallenge=await issueChallenge(env,url.origin,device);
+      return send(result);
     } catch(e) {
       return e.known?send({error:e.message},e.status):send({error:"연결 오류 · "+trace.step+" ("+(e instanceof SyntaxError?"형식":e instanceof TypeError?"처리":"통신")+")"},502);
     }
