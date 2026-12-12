@@ -261,6 +261,22 @@ const markup = String.raw`<!DOCTYPE html><html lang="ko"><head><meta charset="ut
  .planner .section-head button,.planner .toolbar button{padding:0 8px;font-size:13px}
 }
 
+
+.task-card{position:relative}
+.agenda .task-card .item{padding-bottom:16px}
+.agenda .task-card:has(.complete) .state{max-width:calc(100% - 96px)}
+.agenda .complete,.planner .row-actions .complete,.planner .cell-entry .complete{display:inline-flex;align-items:center;justify-content:center;border:1px solid #becce2;border-radius:7px;color:#153aab;background:#f0f5ff;font-size:13px;line-height:1.2;font-weight:650;min-height:29px;padding:4px 10px}
+.agenda .complete{position:absolute;right:9px;bottom:12px}
+.agenda .complete:hover,.planner .complete:hover{background:#dfe9ff}
+.agenda .complete.checked,.planner .complete.checked{color:#155a38;background:#e8f8ee;border-color:#a4d5b7;opacity:1}
+.agenda .complete.checked:disabled,.planner .complete.checked:disabled{cursor:default}
+.planner .cell-entry{display:flex;align-items:stretch;min-width:0;gap:2px}
+.planner .cell-entry .cal-item{min-width:0;flex:1}
+.planner .cell-entry .compact{min-height:22px;width:23px;flex:none;font-size:15px;padding:0;border-radius:4px}
+.planner .row-actions{flex-wrap:wrap}
+.notice:not(:empty){position:fixed;z-index:8;left:50%;bottom:14px;transform:translateX(-50%);background:#17233a;color:white;padding:10px 16px;border-radius:10px;font-size:14px;max-width:94%;width:max-content;box-shadow:0 4px 20px #0002;pointer-events:none}
+.notice.error:not(:empty){background:#923714}
+@media(max-width:580px){.planner .cell-entry{flex-direction:column}.planner .cell-entry .cal-item{flex:auto}.planner .cell-entry .compact{width:100%;min-height:23px}}
 </style><script src="/client.js" defer></script></head><body><main><div class="head"><div><b>Notion · __TITLE__</b><span id="info" role="status">브라우저 확인 중…</span></div><button id="refresh">새로고침 ↻</button></div><div id="saved" role="status"></div><div id="tools"></div><div id="list"></div><dialog id="edit"></dialog></main></body></html>`;
 const client = String.raw`async function start() {
   const $=s=>document.querySelector(s);
@@ -372,11 +388,50 @@ const client = String.raw`async function start() {
     if(!a)return "날짜 미정";
     return display(r.날짜.start)+(b?" – "+(b.slice(0,10)===firstDay(r)&&b.length>10?b.slice(11):display(r.날짜.end)):"");
   }
+  const previousState=new Map();
+  let completing=false,pendingComplete=null;
+  function completeButton(r,tiny=false){
+    if(!["일정","과제"].includes(r.구분))return "";
+    const done=r.상태==="완료",undo=done&&previousState.get(r.id)?.v===r.v;
+    const label=undo?"완료 취소":done?"완료됨":"완료";
+    return '<button type="button" class="complete'+(done?' checked':'')+(tiny?' compact':'')+'" data-complete="'+esc(r.id)+'" aria-label="'+esc(titleOf(r)+' · '+label)+'" title="'+label+'" '+(done&&!undo?'disabled':'')+'>'+(tiny?(done?'✓':'○'):label)+'</button>';
+  }
+  let noticeTimer;
+  function feedback(s,error=false){
+    clearTimeout(noticeTimer);
+    $("#saved").textContent=s;$("#saved").className=error?"notice error":"notice";
+    noticeTimer=setTimeout(()=>$("#saved").textContent="",5000);
+  }
+  async function complete(r){
+    if(!sch||!r||!live||completing||!["일정","과제"].includes(r.구분)||$("#edit").open)return;
+    if(busy){pendingComplete=r;feedback("새로고침 후 상태를 저장합니다.");return}
+    const done=r.상태==="완료",before=previousState.get(r.id);
+    if(done&&before?.v!==r.v)return;
+    const next=done?before.status:"완료";
+    busy=completing=true;
+    $("#refresh").disabled=true;
+    $("#list").querySelectorAll(".complete:not(:disabled)").forEach(b=>{b.disabled=true;b.dataset.wait="1"});
+    feedback("노션에 저장 중…");
+    try {
+      const {saved}=await request("edit",{id:r.id,v:r.v,changes:{상태:next},previous:{상태:r.상태}});
+      if(!saved||saved.id!==r.id||saved.상태!==next)throw Error("노션에서 저장 상태를 확인하세요.");
+      if(done)previousState.delete(r.id);
+      else if(r.상태)previousState.set(r.id,{status:r.상태,v:saved.v});
+      data.items=data.items.map(x=>x.id===saved.id?saved:x);
+      draw();
+      feedback(done?"완료 전 상태로 되돌렸습니다.":"노션에서 완료로 저장했습니다.");
+    } catch(e) {
+      feedback(e.message+" 새로고침 후 확인하세요.",true);
+    } finally {
+      busy=completing=false;$("#refresh").disabled=false;
+      $("#list").querySelectorAll("[data-wait]").forEach(b=>{b.disabled=false;delete b.dataset.wait});
+    }
+  }
   function listCard(r) {
     const meta=[r.분류,r.시급성,r.장소,r["반복 조건"],r.유형?.join(" · ")].filter(Boolean).join(" · ");
-    return '<button type="button" class="item" data-id="'+esc(r.id)+'"><span class="date">'+esc(showDate(r))+'</span>'+
+    return '<div class="task-card"><button type="button" class="item" data-id="'+esc(r.id)+'"><span class="date">'+esc(showDate(r))+'</span>'+
       '<span class="subject"><b>'+esc(titleOf(r))+'</b>'+(meta?'<small>'+esc(meta)+'</small>':'')+'</span>'+
-      '<span class="state '+(r.상태==="완료"?"done":"")+'">'+esc(r.상태||"미지정")+'</span></button>';
+      '<span class="state '+(r.상태==="완료"?"done":"")+'">'+esc(r.상태||"미지정")+'</span></button>'+completeButton(r)+'</div>';
   }
   function drawBoard(list,match){
     const bounds=month&&[month+"-01",daysAfter(moveMonth(month,1)+"-01",-1)];
@@ -407,7 +462,7 @@ const client = String.raw`async function start() {
     const notes=[r.장소,r["반복 조건"],r.메모].filter(Boolean).join(" · ");
     return '<li class="sched status-'+schedStatus(r)+'"><span class="sched-when">'+esc(rowDate(r))+'</span>'+
       '<span class="sched-title">'+esc(titleOf(r))+'</span>'+tags+
-      '<span class="row-actions"><button data-id="'+esc(r.id)+'">수정</button>'+link(r)+'</span>'+
+      '<span class="row-actions">'+completeButton(r)+'<button data-id="'+esc(r.id)+'">수정</button>'+link(r)+'</span>'+
       (notes?'<span class="sched-notes">'+esc(notes)+'</span>':"")+'</li>';
   }
   function calendarData() {
@@ -429,7 +484,7 @@ const client = String.raw`async function start() {
     const lines=shown.map(r=>{
       const time=day===firstDay(r)?kst(r.날짜.start).slice(11):"";
       const label=(time?time+" ":"")+titleOf(r);
-      return '<button class="cal-item status-'+schedStatus(r)+'" data-id="'+esc(r.id)+'" title="'+esc(showDate(r)+" · "+titleOf(r))+'">'+esc(label)+'</button>';
+      return '<div class="cell-entry"><button class="cal-item status-'+schedStatus(r)+'" data-id="'+esc(r.id)+'" title="'+esc(showDate(r)+" · "+titleOf(r))+'">'+esc(label)+'</button>'+completeButton(r,true)+'</div>';
     }).join("");
     return '<div class="cal-cell'+(day===now?" is-today":"")+'" role="gridcell"><button class="cal-date" data-date="'+day+'" aria-label="'+day+' 일정 추가">'+Number(day.slice(-2))+'</button>'+lines+
       (items.length>3?'<button class="more" data-more="'+day+'" aria-expanded="'+expandedDay+'">'+(expandedDay?"접기":"+"+(items.length-3)+"건")+'</button>':"")+'</div>';
@@ -539,6 +594,12 @@ const client = String.raw`async function start() {
     } catch(e){err(e.message+(data?" · 직전 조회 결과 표시 중":""))}
     finally {
       busy=false;$("#refresh").disabled=false;
+      const queued=pendingComplete;pendingComplete=null;
+      if(queued&&data&&live){
+        const current=data.items.find(x=>x.id===queued.id);
+        if(current&&current.v===queued.v&&current.상태===queued.상태)await complete(current);
+        else feedback("노션에서 먼저 바뀐 기록입니다. 새 상태를 확인하세요.",true);
+      }
       const next=pendingEdit;pendingEdit=null;
       if(next && data && live) {
         const r=next.id?data.items.find(item=>item.id===next.id):null;
@@ -549,7 +610,7 @@ const client = String.raw`async function start() {
     }
   }
   function edit(r,pair,preset={}){
-    if(!live || $("#edit").open)return;
+    if(!live || completing || $("#edit").open)return;
     if(busy){pendingEdit={id:r?.id,pair:!!pair,preset};return}
     const dialog=$("#edit"),current=r||{},nonce=crypto.randomUUID();
     const oldDate=sch?current.날짜:null;
@@ -635,6 +696,7 @@ const client = String.raw`async function start() {
     const b=e.target.closest("button");
     if(!b||!data)return;
     if(sch){
+      if(b.dataset.complete)return complete(data.items.find(x=>x.id===b.dataset.complete));
       if(b.dataset.date)return edit(null,null,{date:b.dataset.date,kind:"일정"});
       if(b.dataset.kind)return edit(null,null,{kind:b.dataset.kind});
       if(b.dataset.delta!==undefined){
