@@ -45,3 +45,19 @@ test("protected storage locks on close, rejects wrong key and flushes queued edi
  assert.equal(reopened.state.pilotsWon,2);
  assert.equal(reopened.list("schedules")[0].title,"never-public");
 });
+import {dailyPlan,briefing} from '../assets/operations.mjs';
+test('operations lead, workload distribution and briefing privacy',async()=>{
+ const company=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
+ const chief=company.executive;
+ assert.equal(chief.name,'한지훈');assert.equal(chief.gender,'남');assert.equal(chief.model,'Claude');
+ assert(company.options.owners.includes(chief.name));
+ const date='2026-12-12';
+ const task={date:'2026-12-09',title:'비공개 업무',team:2,worker:2,stage:0};
+ const meeting={date,owner:company.ceo,time:'12:30',title:'비공개 약속',notes:'개인 메모',status:'todo'};
+ const plan=dailyPlan({tasks:[task,{...task,stage:3},{...task,stage:4}],schedules:[meeting,{...meeting},{...meeting,status:'done'}],docs:[{...task,stage:1}],deals:[]},company,date);
+ assert.equal(plan.overdue,1);assert.equal(plan.decisions.length,2);
+ assert.equal(plan.groups[2].worker,3);assert.deepEqual(plan.groups[2].loads,[1,0]);
+ assert.equal(plan.meetings.length,2);assert(plan.meetings.every(s=>s.conflict));
+ assert(!briefing(plan,company).includes('비공개'));
+ const optIn=briefing(plan,company,true);assert(optIn.includes(task.title));assert(!optIn.includes(meeting.title));assert(!optIn.includes(meeting.notes));
+});

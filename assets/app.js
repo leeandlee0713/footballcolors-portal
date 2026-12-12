@@ -684,6 +684,7 @@ document.addEventListener("input", (ev) => {
 
 /* ── 라우팅과 렌더 ──────────────────────────────────────── */
 
+import { dailyPlan, briefing } from "./operations.mjs";
 const modules=[
  ["dashboard","대시보드","오늘 할 일","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
  ["tasks","업무 보드","일 나누기","M3 4h18v16H3zM8 4v16m6-16v16"],
@@ -696,13 +697,14 @@ const modules=[
  ["data","보관 · 백업","기록 보관하기","M3 3h18v5H3zM5 8v13h14V8m-9 5h4"]
 ];
 const helpers={
+ operations:'한지훈 부사장은 대표의 약속과 각 팀이 맡은 일을 확인해요. 새 일을 맡기려면 아래에서 팀을 고르세요.',
  dashboard:'오늘 해야 할 일과 허락을 기다리는 일을 한눈에 봐요. 여기서 적은 내용은 회사 내부 화면에도 그대로 보여요.',
  tasks:'경기 기사를 만든다고 해 볼까요? 자료를 모으고, 글을 쓰고, 마지막으로 틀린 부분을 찾아요. 일을 누르면 다음 친구에게 보낼 말을 복사할 수 있어요.',
  schedule:'약속을 잊지 않도록 달력에 적어요. 날짜의 숫자를 누르면 그날의 약속을 바로 넣을 수 있어요.',
  docs:'팀에서 돈을 쓰거나 중요한 글을 올리기 전에 대표에게 먼저 물어봐요. 허락을 받아도 돈이 저절로 나가지는 않아요.',
  ledger:'받은 돈은 수입, 쓴 돈은 지출이에요. 받은 돈에서 쓴 돈을 빼면 그동안 돈이 얼마나 늘거나 줄었는지 알 수 있어요.',
  deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
- org:'아래에서 위로 읽어 봐요. Gemini가 재료를 모으면 GPT가 만들고 Claude가 다시 살펴봐요. 중요한 일은 중협 대표가 결정해요.',
+ org:'한지훈 부사장이 네 팀에 일을 나눠 줘요. Gemini가 재료를 모으면 GPT가 만들고 Claude가 다시 살펴봐요. 중요한 일은 중협 대표가 결정해요.',
  manual:'어려운 회사 말을 쉬운 말과 축구 이야기로 풀었어요. 궁금한 낱말을 눌러 보세요.',
  data:'기록은 이 기기의 이 브라우저에만 있어요. 다른 기기로 옮기려면 파일로 저장해 두세요. 비밀번호를 정하면 남이 내 기록을 읽기 어려워져요.'
 };
@@ -722,7 +724,9 @@ const glossary=[
  ['증빙 · 전표','돈을 쓴 증거와 그 내용을 장부에 남기는 기록','영수증은 증빙이고, 장부에 쓴 교통비 한 건은 전표예요.','ledger'],
  ['마감일','일을 끝내야 하는 마지막 날','토요일 경기에 쓸 명단을 금요일까지 만들어요.','schedule'],
  ['R&R · 역할과 책임','누가 무엇을 맡는지 정해 둔 약속','골키퍼는 골문을, 편집 팀장은 기사 품질을 책임져요.','org'],
- ['백업','기록을 잃어버릴 때를 대비해 따로 복사하는 일','축구 노트를 한 부 더 만들어 안전한 곳에 보관해요.','data']
+ ['백업','기록을 잃어버릴 때를 대비해 따로 복사하는 일','축구 노트를 한 부 더 만들어 안전한 곳에 보관해요.','data'],
+ ['COO · 최고운영책임자','대표가 정한 목표에 맞춰 여러 부서의 일과 자원을 조율하는 임원','경기가 두 개 겹치면 누가 어디를 취재할지 정해요.','operations'],
+ ['Chief of Staff · 대표비서실장','대표의 시간과 결정할 일을 정리하고 후속 조치를 챙기는 사람','감독이 훈련하는 동안 회의 안건을 모으고 필요한 결정만 물어봐요.','operations']
 ];
 const stages={tasks:['Gemini 실무','GPT 팀장','Claude 총괄','대표 확인','완료'],docs:['기안','결재 대기','승인','반려'],deals:['발굴','상담','제안','시범 운영','계약','종료']};
 const simple={tasks:['자료 모으기','만들기','확인하기','대표에게 묻기','끝냈어요'],docs:['쓰기','기다리는 중','허락받음','다시 쓰기'],deals:['팀 찾기','이야기하기','방법 제안','시험해 보기','약속 완료','그만두기']};
@@ -730,7 +734,7 @@ const newNames={tasks:['업무 추가','일 적기'],docs:['문서 기안','허�
 const simpleFields={title:'무슨 약속인가요?',date:'날짜',time:'몇 시인가요?',category:'어떤 종류인가요?',owner:'누가 맡나요?',priority:'얼마나 급한가요?',status:'어디까지 했나요?',notes:'기억할 말',type:'받았나요, 썼나요?',item:'무슨 돈인가요?',amount:'얼마인가요? (원)',paymentMethod:'어떻게 주고받았나요?',project:'어느 일인가요?',memo:'기억할 말'};
 const alt=(a,b)=>ui.easy?b:a;
 const link=(id)=>'#/'+(ui.easy?'easy/':'')+id;
-const label=(id)=>modules.find(m=>m[0]===id)?.[ui.easy?2:1];
+const label=(id)=>id==='operations'?alt('전사 운영실','한지훈의 업무 나누기'):modules.find(m=>m[0]===id)?.[ui.easy?2:1];
 const stateName=(kind,i)=>(ui.easy?simple:stages)[kind][i];
 const panel=$('#panel');
 const icon=d=>`<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -768,13 +772,67 @@ function pick(key,list,all){
 function summary(){
  const {tasks,deals,docs,schedules}=store.state;
  const soon=[...tasks.filter(x=>x.stage<4).map(x=>['tasks',x]),...deals.filter(x=>x.stage<4).map(x=>['deals',x]),...docs.filter(x=>x.stage===1).map(x=>['docs',x])].sort((a,b)=>a[1].date.localeCompare(b[1].date));
- return `<div class="quick">${[['tasks',tasks.filter(x=>x.stage<4).length,'진행 업무','남은 일'],['docs',docs.filter(x=>x.stage===1).length,'결재 대기','허락 기다리는 일'],['deals',deals.filter(x=>x.stage<4).length,'영업 진행','대화 중인 팀'],['schedule',schedules.filter(x=>x.date===today).length,'오늘 일정','오늘 약속']].map(([id,n,a,b])=>`<a href="${link(id)}"><span>${alt(a,b)} ↗</span><strong>${n}</strong></a>`).join('')}</div>
+ return `<a class="chief-link" href="${link('operations')}"><b>${alt('전사 운영실','일을 나눠 볼까요?')}</b><span>한지훈 운영부사장 · Claude</span><strong>${alt('일정 확인 및 업무 배분','일 나누기')} ↗</strong></a><div class="quick">${[['tasks',tasks.filter(x=>x.stage<4).length,'진행 업무','남은 일'],['docs',docs.filter(x=>x.stage===1).length,'결재 대기','허락 기다리는 일'],['deals',deals.filter(x=>x.stage<4).length,'영업 진행','대화 중인 팀'],['schedule',schedules.filter(x=>x.date===today).length,'오늘 일정','오늘 약속']].map(([id,n,a,b])=>`<a href="${link(id)}"><span>${alt(a,b)} ↗</span><strong>${n}</strong></a>`).join('')}</div>
  <section class="focus"><div class="section-head"><h2>${alt('우선 확인할 일','어떤 일부터 할까요?')}</h2>${fresh('tasks')}</div>
  ${soon.slice(0,5).map(([k,r])=>`<button data-do="detail" data-id="${esc(r.id)}" data-k="${k}" class="line"><span>${stateName(k,r.stage)}</span><b>${esc(r.title)}</b><span class="${r.date<today?'late':''}">${esc(r.date)}</span></button>`).join('')||empty(alt('업무나 상담, 결재 요청을 등록하면 기한이 빠른 순으로 표시합니다.','아직 할 일이 없어요. 위의 버튼으로 첫 번째 일을 적어 보세요.'))}</section>`;
 }
+function cooCard(){
+ const p=company.executive;
+ return `<a href="${link('operations')}" class="chief">
+   <span class="chief-role">${p.model} · ${alt('운영부사장','대표를 돕는 부사장')}</span>
+   <b>${p.name}<small>${p.gender} · ${p.age}세</small></b>
+   <span>${alt(p.title,'대표의 약속을 살피고 네 팀에 일을 나눠 줘요.')}</span>
+   <strong>${alt('전사 운영실 열기','오늘 일 나누기')} ↗</strong>
+ </a>`
+}
+function operations(){
+ const p=company.executive;
+ const plan=dailyPlan(store.state,company,today);
+ const {groups,decisions,follow,meetings,overdue}=plan;
+ const notice=alt('포털에 등록한 기록만 집계합니다. 24시간 자동 감시나 외부 캘린더 동기화, AI 자동 실행 기능은 없습니다.','여기 적은 일만 볼 수 있어요. 화면을 닫으면 혼자 일하지 않아요.');
+ const queue=(r,k,who)=>`<button class="line" data-do="detail" data-k="${k}" data-id="${esc(r.id)}"><span>${esc(who)}</span><b>${esc(r.title)}</b><span class="${r.date<today?'late':''}">${esc(r.date)}</span></button>`;
+ return `<div class="chief-panel">
+   <div><a href="${link('org')}">← ${label('org')}</a>
+   <h2>${p.name} 운영부사장</h2><p>Claude · ${p.gender} · ${p.age}세 · 가상 인물</p></div>
+   <div><b>${alt(p.title,'대표와 네 팀 사이에서 일해요.')}</b>
+   <p>${alt('대표가 정한 목표에 따라 네 부서의 업무 순서와 마감을 조율합니다. 계약, 지출 승인, 외부 발표, 제품 출시는 이중협 대표가 결정합니다.','경기 날 약속이 겹치면 시간을 다시 살펴요. 기사 준비는 유스본부에, 팀 찾기 화면 수정은 테크본부에 맡겨요. 중요한 결정은 대표가 해요.')}</p>
+   ${operate('brief',alt('Claude 운영 요청문 만들기','한지훈에게 부탁할 말 보기'))}</div>
+ </div>
+ <p class="note">${notice}</p>
+ <div class="split-ops">
+ <section class="focus"><div class="section-head"><h2>${alt('오늘 대표 일정','오늘 대표의 약속')} <small>${meetings.length}건</small></h2>${operate('meeting','+ '+alt('일정','약속'))}</div>
+ ${meetings.map(r=>`<button class="line" data-action="edit" data-kind="schedules" data-id="${esc(r.id)}"><span>${esc(r.time||'시간 미정')}</span><b>${esc(r.title)}</b>${r.conflict?'<span class="late">시각 중복</span>':''}</button>`).join('')||empty(alt('오늘 이중협 대표에게 배정된 미완료 일정이 없습니다.','오늘 남은 약속이 없어요.'))}
+ </section>
+ <section class="focus"><div class="section-head"><h2>${alt('대표 결정 대기','대표가 봐야 할 일')} <small>${decisions.length}건</small></h2><a href="${link('docs')}">${label('docs')} ↗</a></div>
+ ${decisions.map(r=>queue(r,r.kind,stateName(r.kind,r.stage))).join('')||empty(alt('결재 대기 문서와 대표 확인 단계의 업무가 없습니다.','허락을 기다리는 일이 없어요.'))}</section></div>
+ <div class="section-head"><h2>${alt('부서별 업무 배분','어느 팀에 맡길까요?')} <small>${alt('기한 초과','늦은 일')} ${overdue}건</small></h2><a href="${link('tasks')}">${label('tasks')} ↗</a></div>
+ <p class="note">${alt('실무 단계의 미완료 건수가 적은 담당자를 먼저 제안합니다. 업무 성격과 분량을 확인하고 변경할 수 있습니다.','맡은 일이 적은 사람을 먼저 골라 줘요. 일을 더 잘 아는 사람으로 바꿔도 돼요.')}</p>
+ <div class="dispatch">${groups.map(({unit,open,loads,worker,late},i)=>`<section>
+ <h3>${unit.name}<small>${unit.staff[0].name} 총괄</small></h3>
+ <p>${alt('진행','하는 일')} ${open.length}건　<span class="${late?'late':''}">${alt('기한 초과','늦은 일')} ${late}건</span></p>
+ <p class="small">${unit.staff.slice(2).map((s,j)=>s.name+' '+loads[j]+'건').join('　')}</p>
+ ${operate("delegate",'+ '+unit.staff[worker].name+' · '+alt('업무 배정','일 주기'),'data-team="'+i+'"',true)}
+ ${open.length?`<details><summary>${alt('업무 확인·수정','맡은 일 보기')}</summary>${open.map(r=>queue(r,'tasks',facts(r,'tasks'))).join('')}</details>`:''}
+ </section>`).join('')}</div>
+ <section class="focus"><div class="section-head"><h2>${alt('오늘까지 후속 연락','연락할 팀')} <small>${follow.length}건</small></h2><a href="${link('deals')}">${label('deals')} ↗</a></div>
+ ${follow.map(r=>queue(r,'deals',stateName('deals',r.stage))).join('')||empty(alt('기한이 도래한 연락이 없습니다.','오늘 연락할 팀이 없어요.'))}</section>`
+}
+function briefDialog(){
+ const plan=dailyPlan(store.state,company,today);
+ openPanel('한지훈 · Claude',`<p>전사 일정과 업무를 조율하기 위한 요청문입니다. 내용을 확인한 뒤 Claude에 직접 붙여넣으세요.</p>
+ <label><input type="checkbox" name="titles"> 업무·결재 제목 포함</label>
+ <p class="small">개인 일정의 제목·메모, 거래처명과 장부 내역은 가져오지 않습니다. 선택한 제목에 민감한 내용이 없는지 확인하세요.</p>
+ <textarea aria-label="운영 요청문" rows="13" id="coo-copy" readonly></textarea>
+ ${operate('copyBrief','요청문 복사','',true)}`);
+ const include=$('[name=titles]',panel),ta=$('#coo-copy',panel),btn=$('[data-do=copyBrief]',panel);
+ const preview=()=>{ta.value=briefing(plan,company,include.checked);btn.textContent='요청문 복사'};
+ include.onchange=preview;preview();
+ btn.onclick=async()=>{await copyText(ta.value,'운영 요청문을');btn.textContent='복사 완료'};
+}
+
 function org(){
- return `<p class="note">${alt('이중협 대표 외 16명은 AI에 부여한 가상 인물입니다. 인물을 누르면 담당 업무와 요청문을 확인할 수 있습니다.','대표를 뺀 16명은 AI에게 붙여 준 가짜 이름이에요. 이름표를 눌러 보세요.')}</p>
- <div class="org"><b>이중협 <span>대표이사 · 최종 결정</span></b><div class="tree">${company.units.map((unit,t)=>`<section><h2>${unit.name}</h2>${unit.staff.map((p,i)=>`<button data-do="person" data-team="${t}" data-i="${i}" class="person p${i}"><small>${p.model} · ${p.title}</small><b>${p.name}</b><span>${p.gender} · ${p.age}세</span></button>`).join('')}</section>`).join('')}</div></div>
+ return `<p class="note">${alt('이중협 대표 외 17명은 가상의 AI 직원입니다. 운영부사장은 네 부서의 업무를 조율하고 각 총괄은 소속 부서의 결과물을 검토합니다.','대표 외 17명은 AI에게 붙여 준 가상 인물이에요. 이름표를 눌러 보세요.')}</p>
+ <div class="org"><b>이중협 <span>대표이사 · 최종 결정</span></b>${cooCard()}<div class="tree">${company.units.map((unit,t)=>`<section><h2>${unit.name}</h2>${unit.staff.map((p,i)=>`<button data-do="person" data-team="${t}" data-i="${i}" class="person p${i}"><small>${p.model} · ${p.title}</small><b>${p.name}</b><span>${p.gender} · ${p.age}세</span></button>`).join('')}</section>`).join('')}</div></div>
  ${ui.easy?easyOrg():`<h2>${alt("운영 원칙","우리의 약속")}</h2>${company.governance.map(g=>`<p class="note"><b>${g.title}</b>　${g.items.join(' ')}</p>`).join('')}
  <h2>사업별 우선순위</h2>${company.portfolio.map(p=>`<p class="note"><b>${p.grade} · ${p.name}</b>　${p.detail}</p>`).join('')}`}`
 }
@@ -819,7 +877,7 @@ function editRow(k,old={},preset={}){
      row.stage=0;row.replies=[];
    }
    if(doc&&r.stage===3)row.stage=0;
-   putRow(k,row,(old.id?'수정':'등록')+' · '+stateName(k,row.stage));
+   putRow(k,row,(old.id?'수정':ui.route==='operations'?'전사 운영실 배정 · '+company.units[row.team].staff[row.worker].name:'등록')+' · '+stateName(k,row.stage));
  });
  if(task)$('[name=team]',panel).onchange=e=>$('#workers',panel).innerHTML=workers(+e.target.value);
 }
@@ -916,6 +974,12 @@ document.addEventListener('click',async e=>{
  const el=e.target.closest('button[data-do]');if(!el)return;
  const {do:a,k,id,team,i}=el.dataset;
  if(a==='close')return panel.close();
+ if(a==='brief')return briefDialog();
+ if(a==='meeting')return openForm('schedules',{date:today,owner:company.ceo,category:'경영·AI관리',priority:'P1',status:'todo'});
+ if(a==='delegate'){
+   const g=dailyPlan(store.state,company,today).groups[+team];
+   return editRow('tasks',{}, {team:+team,worker:g.worker,project:['전사공통','유스미디어','DEEP','SPOT'][+team]});
+ }
  if(a==='protect')return protect();
  if(a==='lock')return lock();
  if(a==='new')return ['schedules','ledger'].includes(k)?actions.add({dataset:{kind:k}}):editRow(k);
@@ -980,7 +1044,7 @@ function tabLine(){
 }
 window.addEventListener('resize',tabLine);
 document.fonts.ready.then(tabLine);
-const views={dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:()=>ui.easy?easyLedger():viewLedger(),org,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
+const views={operations,dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:()=>ui.easy?easyLedger():viewLedger(),org,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
 function render(){
  const home=ui.route==='company';
  const mode=home?0:ui.easy?2:1;
@@ -994,7 +1058,7 @@ function render(){
  main.className=home?'landing':ui.easy?'easy':'office';
  if(home){main.innerHTML=homepage();return}
  if(safe.locked){main.innerHTML=`<div class="locked"><img src="assets/icon.svg" width="64" alt=""><h1>개인 기록이 잠겨 있습니다</h1><p>이 기기의 보관함을 열어 주세요.</p>${operate('protect','비밀번호 입력','',true)}</div>`;return}
- main.innerHTML=`<div class="shell"><aside><h2>${alt('업무 공간','쉬운 회사 생활')}</h2><nav class="rail" aria-label="업무 메뉴">${modules.map(([id,a,b,path])=>`<a href="${link(id)}" ${id===ui.route?'aria-current="page"':''}>${icon(path)}${alt(a,b)}</a>`).join('')}</nav>
+ main.innerHTML=`<div class="shell"><aside><h2>${alt('업무 공간','쉬운 회사 생활')}</h2><nav class="rail" aria-label="업무 메뉴">${modules.map(([id,a,b,path])=>`<a href="${link(id)}" ${(id===ui.route||id==='org'&&ui.route==='operations')?'aria-current="page"':''}>${icon(path)}${alt(a,b)}</a>`).join('')}</nav>
  <p class="local">${safe.protected?'암호화 저장':'잠금 미설정'}<br>이 브라우저에만 저장</p></aside>
  <div class="canvas"><div class="pagehead"><h1>${label(ui.route)}</h1><span>${today.replaceAll('-','.')}　·　<a href="#/${ui.easy?'':'easy/'}${ui.route}">${alt('쉽게 보기','업무용 보기')} ↗</a></span></div>
  ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'암호화된 개인 보관함입니다.':'공개된 화면입니다. 개인 기록은 이 브라우저에만 저장됩니다. 민감한 내용을 적기 전 잠금을 설정하세요.'}</p>`:''}
@@ -1020,7 +1084,7 @@ $('#tabs').onkeydown=e=>{
 
 async function start() {
   try {
-    const res = await fetch("data/company.json");
+    const res = await fetch('data/company.json?v=coo1');
     if (!res.ok) throw new Error(String(res.status));
     company = await res.json();
   } catch {
