@@ -1317,7 +1317,7 @@ function ledgerFrame(){
  <p>${report?'Notion 장부로 만든 내부 검토용 모의 공시입니다. 외부로 제출되지 않습니다.':'허용된 전표를 거래일시 최신순으로 표시합니다. 편집 권한으로 저장하면 원본에 반영됩니다.'}</p>
  </section>
  <iframe class="sync-frame ledger-frame" src="${src}" title="${title}" referrerpolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'"></iframe>
- <p class="sync-help">등록 기기와 계정 권한을 확인한 뒤 1분마다 갱신합니다. <a href="${src}" rel="noopener noreferrer" target="_blank">새 탭에서 열기 ↗</a></p>`;
+ <p class="sync-help">등록된 기기에서 대표 패스키로 인증해 주세요. 인증은 15분간 유지됩니다. <a href="${src}" rel="noopener noreferrer" target="_blank">새 탭에서 열기 ↗</a></p>`;
 }
 function connectedView(){
  return ui.route==='schedule'?scheduleFrame():views[ui.route]();

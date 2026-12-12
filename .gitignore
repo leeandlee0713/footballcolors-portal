@@ -4,3 +4,4 @@ dist
 .DS_Store
 backup-*.json
 fc-portal-backup-*.json
+.wrangler/

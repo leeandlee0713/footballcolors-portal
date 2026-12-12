@@ -1,3 +1,4 @@
+import {passkeyPage,issueChallenge,verifyOwner} from "./passkey.mjs";
 // Football Colors | private Notion bridge. Bundle this entry with both finance modules.
 import {financeIdentity,hash} from "./finance-access.mjs";
 import {vouchers,disclosures} from "./finance.mjs";
@@ -520,12 +521,75 @@ const client = String.raw`async function start() {
     link.textContent="새 탭에서 인증 확인 ↗";
     $("#list").append(link);
   }
+  // Session proof is bound to the enrolled device and verified on every request.
+  const sessionKey="fc-finance-passkey-v1";
+  let proof,expiryTimer,loginWindow,loginChallenge,sessionGeneration=0;
+  function forgetOwner(){
+    proof=null;
+    sessionGeneration++;
+    clearTimeout(expiryTimer);
+    try{sessionStorage.removeItem(sessionKey)}catch{}
+    $("#end-session")?.remove();
+  }
+  function endSession(){
+    forgetOwner();
+    location.reload();
+  }
+  function rememberOwner(p){
+    if(!p||!Number.isSafeInteger(p.issued)||p.issued+900000<=Date.now())return;
+    proof=p;
+    try{sessionStorage.setItem(sessionKey,JSON.stringify(p))}catch{}
+    clearTimeout(expiryTimer);
+    expiryTimer=setTimeout(endSession,p.issued+900000-Date.now());
+    if(!$("#end-session")){
+      const end=document.createElement("button");
+      end.id="end-session";end.textContent="잠그기";end.onclick=endSession;
+      $("#refresh").before(end);
+    }
+  }
+  if(!sch){
+    try{rememberOwner(JSON.parse(sessionStorage.getItem(sessionKey)))}catch{}
+    window.addEventListener("message",e=>{
+      if(!loginWindow||!loginChallenge||e.origin!==location.origin||e.source!==loginWindow)return;
+      if(e.data?.type==="fc-owner-ready"){
+        loginWindow.postMessage({type:"fc-owner-challenge",challenge:loginChallenge.challenge},location.origin);
+      }else if(e.data?.type==="fc-owner-assertion"&&e.data.proof){
+        const {issued,nonce}=loginChallenge;
+        const {auth,client,signature}=e.data.proof;
+        loginWindow=null;loginChallenge=null;
+        rememberOwner({issued,nonce,auth,client,signature});
+        load(true);
+      }
+    });
+  }
+  function promptOwner(c){
+    loginChallenge=c;
+    $("#list").innerHTML='<section class="lock"><h2>대표 패스키 확인</h2><p>등록된 기기입니다. 대표 패스키로 본인을 확인하면 발급 시점부터 15분 동안 재정 자료를 열 수 있습니다.</p><button class="primary" id="owner-login">패스키로 열기</button><p id="owner-help" role="status"></p></section>';
+    $("#owner-login").onclick=()=>{
+      if(Date.now()>c.expires-60000){load(true);return}
+      loginWindow=window.open("/owner-register#sign","_blank","popup,width=500,height=600");
+      $("#owner-help").textContent=loginWindow?"인증 창에서 본인 확인을 진행해 주세요.":"이 사이트에서 팝업을 허용하고 다시 시도해 주세요.";
+    };
+  }
   async function request(op,params={}) {
+    const generation=sessionGeneration;
     const body=JSON.stringify({op,area,...params}),ts=String(Date.now());
     const sig=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},keys.privateKey,enc.encode(ts+"\n"+body));
-    const res=await fetch(sch?"/sync":"/finance/sync",{method:"POST",cache:"no-store",credentials:sch?"omit":"same-origin",redirect:"error",headers:{"Content-Type":"application/json","X-Device":b64(raw),"X-Time":ts,"X-Sign":b64(sig)},body,signal:AbortSignal.timeout(50000)});
+    const res=await fetch(sch?"/sync":"/finance/sync",{method:"POST",cache:"no-store",credentials:sch?"omit":"same-origin",redirect:"error",headers:{...(!sch&&proof?{"X-Owner-Proof":JSON.stringify(proof)}:{}),"Content-Type":"application/json","X-Device":b64(raw),"X-Time":ts,"X-Sign":b64(sig)},body,signal:AbortSignal.timeout(50000)});
+    if(!sch&&generation!==sessionGeneration)throw Error("인증이 종료됐습니다.");
     if([401,403].includes(res.status)){
       live=false;data=null;$("#edit").close();$("#edit").replaceChildren();$("#tools").replaceChildren();
+      if(!sch){
+        const prior=!!proof;
+        forgetOwner();
+        if(res.status===401){
+          const c=await res.json().catch(()=>null);
+          if(c?.challenge){
+            promptOwner(c);
+            throw Error(prior?"인증이 만료됐거나 등록한 패스키와 다릅니다.":"패스키 인증 대기");
+          }
+        }
+      }
       $("#list").innerHTML='<section class="lock"><h2>열람 권한을 확인하세요</h2><p>'+(sch?"등록된 브라우저에서만 Notion 자료를 열 수 있습니다.":"등록 기기와 로그인 계정의 재정 열람 권한이 모두 필요합니다.")+'</p><details><summary>브라우저 등록 코드</summary><code>'+fp+'</code><p>관리자는 본인이 사용하는 기기의 코드만 서버의 DEVICES 목록에 추가하세요. 등록 후 새로고침해 주세요.</p></details></section>';
       if(!sch)loginLink();
       throw Error("인증 또는 열람 권한 확인 필요");
@@ -1118,6 +1182,10 @@ export default {
     const url=new URL(req.url);
     const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow, noarchive","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://leeandlee0713.github.io"};
     const send=(body,status=200,type="application/json")=>new Response(type==="application/json"?JSON.stringify(body):body,{status,headers:{...headers,"Content-Type":type+"; charset=utf-8"}});
+    if(req.method==="GET"&&["/owner-register","/owner-passkey.js"].includes(url.pathname)){
+      headers["Content-Security-Policy"]="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+      return passkeyPage(url,send);
+    }
     if(req.method==="GET" && ["/schedule","/ledger","/disclosure"].includes(url.pathname)){
       const title=url.pathname==="/schedule"?"일정목록":url.pathname==="/disclosure"?"공시자료":"재정장부";
       return send(markup.replace("__TITLE__",title),200,"text/html");
@@ -1133,7 +1201,13 @@ export default {
       if(!device)return send({},403);
       const q=JSON.parse(body);
       if((q?.area==="schedule")!==(url.pathname==="/sync"))return send({},403);
-      const role=q?.area==="schedule"?"schedule":await financeIdentity(req,env,device);
+      let role="schedule";
+      if(q?.area!=="schedule"){
+        if(env.OWNER_PASSKEY){
+          if(!await verifyOwner(req,env,device))return send(await issueChallenge(env,url.origin,device),401);
+          role="owner";
+        }else role=await financeIdentity(req,env,device);
+      }
       if(!role)return send({},403);
       return send(await handle(env,q,role,trace));
     } catch(e) {
