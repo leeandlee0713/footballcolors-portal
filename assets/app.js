@@ -397,8 +397,8 @@ function viewData() {
   return `
   <section>
     <h2>데이터가 있는 곳</h2>
-    <p class="prose">업무·결재·영업 기록과 일정·장부는 <strong>지금 쓰는 이 브라우저</strong>에만 저장됩니다. 인터넷으로 전송되지 않고 GitHub 저장소에도 올라가지 않습니다.
-    그래서 다른 기기나 다른 브라우저에서는 보이지 않고, 브라우저 데이터를 지우면 함께 사라집니다. 백업 파일을 정기적으로 내려받아 두세요.</p>
+    <p class="prose">업무·결재·영업 기록과 일정·장부의 ‘이 브라우저 기록’은 <strong>지금 쓰는 이 브라우저</strong>에만 저장됩니다. 인터넷으로 전송되지 않고 GitHub 저장소에도 올라가지 않습니다.
+    브라우저 데이터를 지우면 이 기록도 사라집니다. 노션 연동 기록은 노션에서 별도로 관리하며 아래 백업·복원 대상에서 제외됩니다. 백업 파일을 정기적으로 내려받아 두세요.</p>
     <dl class="facts">
       <dt>일정</dt><dd>${schedules.length}건</dd>
       <dt>업무 · 결재 · 영업</dt><dd>${store.state.tasks.length} · ${store.state.docs.length} · ${store.state.deals.length}건</dd><dt>재정장부</dt><dd>${ledger.length}건</dd>
@@ -701,14 +701,14 @@ const helpers={
  operations:'한지훈 부사장은 대표의 약속과 각 팀이 맡은 일을 확인해요. 새 일을 맡기려면 아래에서 팀을 고르세요.',
  dashboard:'오늘 해야 할 일과 허락을 기다리는 일을 한눈에 봐요. 여기서 적은 내용은 회사 내부 화면에도 그대로 보여요.',
  tasks:'경기 기사를 만든다고 해 볼까요? 자료를 모으고, 글을 쓰고, 마지막으로 틀린 부분을 찾아요. 일을 누르면 다음 친구에게 보낼 말을 복사할 수 있어요.',
- schedule:'약속을 잊지 않도록 달력에 적어요. 날짜의 숫자를 누르면 그날의 약속을 바로 넣을 수 있어요.',
+ schedule:'노션의 일정·과제·루틴을 살펴보고, 항목을 눌러 고칠 수 있어요.',
  docs:'팀에서 돈을 쓰거나 중요한 글을 올리기 전에 대표에게 먼저 물어봐요. 허락을 받아도 돈이 저절로 나가지는 않아요.',
- ledger:'받은 돈은 수입, 쓴 돈은 지출이에요. 받은 돈에서 쓴 돈을 빼면 그동안 돈이 얼마나 늘거나 줄었는지 알 수 있어요.',
+ ledger:'노션 전표를 눌러 자세히 살펴보세요. 수익과 비용은 확인이 끝난 전표만 더해요.',
  deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
  org:'한지훈 부사장이 네 팀에 일을 나눠 줘요. Gemini가 재료를 모으면 GPT가 만들고 Claude가 다시 살펴봐요. 중요한 일은 중협 대표가 결정해요.',
  tools:'업무별로 어떤 도구를 쓰는지 살펴보세요. 사업 이름 옆에서 그 일을 맡을 팀을 찾을 수 있어요.',
  manual:'어려운 회사 말을 쉬운 말과 축구 이야기로 풀었어요. 궁금한 낱말을 눌러 보세요.',
- data:'기록은 이 기기의 이 브라우저에만 있어요. 다른 기기로 옮기려면 파일로 저장해 두세요. 비밀번호를 정하면 남이 내 기록을 읽기 어려워져요.'
+ data:'백업에는 브라우저 기록만 들어가요. 노션 기록은 따로 보관돼요. 다른 기기로 옮기려면 파일로 저장해 두세요. 비밀번호를 정하면 남이 내 기록을 읽기 어려워져요.'
 };
 const glossary=[
  ['ERP · 전사적 자원관리','회사의 돈과 일, 필요한 물건을 함께 관리하는 시스템','축구팀의 회비와 유니폼 주문을 한 장부에서 보는 것과 같아요.','ledger'],
@@ -1066,7 +1066,7 @@ function easyOrg(){
 }
 function easyData(){
  return `<section class="focus"><h2>1. 내 기록 잠그기</h2><p>함께 쓰는 기기에서는 비밀번호를 정해 두세요. 잊으면 다시 찾을 수 없어요.</p><br>${safe.protected?operate("lock","잠그기"):operate("protect","비밀번호 정하기")}</section>
- <section class="focus"><h2>2. 내 기록 복사하기</h2><p>아래 버튼을 누르면 모든 기록이 파일로 저장돼요. 파일에는 비밀번호가 없어요. 다른 사람에게 보내지 마세요.</p><br><button class="primary" data-action="backup">기록 파일 받기</button></section>
+ <section class="focus"><h2>2. 내 기록 복사하기</h2><p>아래 버튼을 누르면 이 브라우저 기록만 파일로 저장돼요. 파일에는 비밀번호가 없어요. 다른 사람에게 보내지 마세요.</p><br><button class="primary" data-action="backup">기록 파일 받기</button></section>
  <section class="focus"><h2>3. 다른 기기로 옮기기</h2><p>새 기기에서 회사 내부의 보관 메뉴를 열고 복사한 파일을 고르세요. 원래 있던 기록이 바뀌니 주의해요.</p><a href="#/data">보관 메뉴로 가기 →</a></section>`
 }
 function simpleGuide(k){
@@ -1082,6 +1082,21 @@ function tabLine(){
 window.addEventListener('resize',tabLine);
 document.fonts.ready.then(tabLine);
 const views={operations,dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:()=>ui.easy?easyLedger():viewLedger(),org,tools:toolsView,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
+function connectedView(){
+ const local = ui.localOnly;
+ const route=ui.route;
+ if(!['schedule','ledger'].includes(route))return views[route]();
+ const source='https://fc-notion-sync.wndguq2934.workers.dev/'+route;
+ return `<section class="sync-source">
+ <div role="group" aria-label="기록 선택"><button type="button" data-source="notion" aria-pressed="${!local}">Notion 연동</button><button type="button" data-source="local" aria-pressed="${!!local}">이 브라우저 기록</button></div>
+ <p>${local?'이곳의 변경은 이 브라우저에만 저장됩니다.':'노션 원본을 1분마다 확인합니다. 저장한 변경은 원본에 바로 반영됩니다.'}</p>
+ </section>${local?views[route]():`<iframe class="sync-frame" src="${source}" title="노션 ${label(route)}" referrerpolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'"></iframe><p class="sync-help">등록한 브라우저에서만 접근할 수 있습니다. 사이트 데이터를 지우면 재등록이 필요합니다. 기존 브라우저 기록과 백업은 별도로 관리됩니다.</p>`}`;
+}
+main.addEventListener('click',e=>{
+ const b=e.target.closest('.sync-source [data-source]');
+ if(!b || b.getAttribute('aria-pressed')==='true') return;
+ ui.localOnly=b.dataset.source==='local'; render();
+});
 function render(){
  const home=ui.route==='company';
  const mode=home?0:ui.easy?2:1;
@@ -1096,10 +1111,10 @@ function render(){
  if(home){main.innerHTML=homepage(company,esc);return}
  if(safe.locked){main.innerHTML=`<div class="locked"><img src="assets/icon.svg" width="64" alt=""><h1>개인 기록이 잠겨 있습니다</h1><p>이 기기의 보관함을 열어 주세요.</p>${operate('protect','비밀번호 입력','',true)}</div>`;return}
  main.innerHTML=`<div class="shell"><aside><h2>${alt('업무 공간','쉬운 회사 생활')}</h2><nav class="rail" aria-label="업무 메뉴">${modules.map(([id,a,b,path])=>`<a href="${link(id)}" ${(id===ui.route||id==='org'&&ui.route==='operations')?'aria-current="page"':''}>${icon(path)}${alt(a,b)}</a>`).join('')}</nav>
- <p class="local">${safe.protected?'암호화 저장':'잠금 미설정'}<br>이 브라우저에만 저장</p></aside>
+ <p class="local">${safe.protected?'암호화 저장':'잠금 미설정'}<br>브라우저 보관함 기준</p></aside>
  <div class="canvas"><div class="pagehead"><h1>${label(ui.route)}</h1><span>${today.replaceAll('-','.')}　·　<a href="#/${ui.easy?'':'easy/'}${ui.route}">${alt('쉽게 보기','업무용 보기')} ↗</a></span></div>
- ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'암호화된 개인 보관함입니다.':'공개된 화면입니다. 개인 기록은 이 브라우저에만 저장됩니다. 민감한 내용을 적기 전 잠금을 설정하세요.'}</p>`:''}
- ${views[ui.route]()}</div></div>`;
+ ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'브라우저 보관함 요약입니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.':'이 요약에는 브라우저 기록만 표시됩니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.'}</p>`:''}
+ ${connectedView()}</div></div>`;
  $('.rail [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 async function onRoute(){
@@ -1110,7 +1125,7 @@ async function onRoute(){
   if(!await safe.close()){toast('저장을 마치지 못했습니다. 기록을 먼저 백업하세요.');return}
   store=null;
  }
- wipe();ui.easy=easy;ui.route=Object.hasOwn(views,id)?id:'company';ui.team='';ui.project='';
+ wipe();ui.localOnly=false;ui.easy=easy;ui.route=Object.hasOwn(views,id)?id:'company';ui.team='';ui.project='';
  render();window.scrollTo(0,0);main.focus({preventScroll:true})
 }
 $('#tabs').onkeydown=e=>{

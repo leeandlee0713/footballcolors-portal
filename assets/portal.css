@@ -231,3 +231,11 @@ aside h2,.local{display:none}.canvas{padding:22px 4vw 72px}.lane{min-height:160p
  .rail a:last-child:nth-child(3n+1){grid-column:1/-1}
  .roles-list h3{font-size:18px}
 }
+
+.sync-source{margin:12px 0 18px;display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
+.sync-source [role=group]{display:flex;gap:3px;padding:4px;background:#1617100c;border-radius:999px}
+.sync-source button{font:inherit;font-size:14px;font-weight:650;border:0;border-radius:999px;padding:10px 16px;background:transparent;color:inherit;cursor:pointer}
+.sync-source button[aria-pressed=true]{background:#171812;color:#fff}
+.sync-source p,.sync-help{font-size:13px;color:#595b52;margin:0;line-height:1.6}
+.sync-frame{display:block;border:1px solid #17171124;border-radius:18px;width:100%;height:clamp(535px,73vh,910px);background:white;margin-bottom:12px}
+@media(max-width:580px){.sync-source button{padding:9px 12px;font-size:13px}.sync-frame{border-radius:12px;height:76dvh;min-height:490px}}
