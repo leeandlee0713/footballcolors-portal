@@ -449,7 +449,7 @@ const client = String.raw`async function start() {
     for(const col of list.querySelectorAll(".cards"))col.scrollTop=prev.get(col.dataset.column)||0;
   }
   let calMonth=today().slice(0,7),statusFilter="all",calendar=sch&&location.hash==="#calendar";
-  const expanded=new Set();
+  let openDay="";
   let allWeek=false;
   function rowDate(r) {
     const a=kst(r.날짜.start),b=kst(r.날짜.end);
@@ -479,7 +479,7 @@ const client = String.raw`async function start() {
     const items=monthly.filter(r=>intersects(r,day,day));
     // Give events starting today priority over continuing ranges in a crowded cell.
     items.sort((a,b)=>Number(firstDay(b)===day)-Number(firstDay(a)===day));
-    const expandedDay=expanded.has(day);
+    const expandedDay=openDay===day;
     const shown=expandedDay?items:items.slice(0,3);
     const lines=shown.map(r=>{
       const time=day===firstDay(r)?kst(r.날짜.start).slice(11):"";
@@ -502,6 +502,7 @@ const client = String.raw`async function start() {
     const toggle=$("#week-more");
     if(toggle)toggle.onclick=()=>{
       allWeek=!allWeek;
+      openDay="";
       drawCalendar(list);
       $("#week-more").focus({preventScroll:true});
     };
@@ -548,7 +549,7 @@ const client = String.raw`async function start() {
       let content='<section class="sums">'+[["수익",inc],["비용",exp],["순손익",inc-exp]].map(([k,v])=>'<div><small>'+k+'</small><strong class="'+(k==="순손익"?amtClass(v):"")+'">'+won(v)+'</strong></div>').join("")+'</section><p class="hint">확정 전표 '+verified.length+'건 집계 · 확인 필요 또는 불균형 '+(groups.length-verified.length)+'건 제외 · 자산 이체는 손익에서 제외</p>';
       content+=groups.filter(g=>(!filter||(filter==="확정"?g.ok:!g.ok)) && g.rows.some(r=>match([r.기록,account(r),r.전표번호,r.판단근거,r.생활사업].join(" ")))).map(g=>{
         const first=g.rows[0],title=first.기록||"제목 없음";
-        return '<details class="voucher"><summary><span class="date">'+esc(g.day||"날짜 미정")+'</span><span class="subject"><b>'+esc(title)+'</b><small>'+esc(g.rows.map(account).join(" · "))+'</small></span><span class="amount">'+won(g.debit)+'<small class="'+(g.ok?"up":"down")+'">'+(g.ok?"확정":g.balanced?"확인 필요":"차대·분류 확인")+'</small></span></summary><div class="inside"><small>전표 '+esc(first.전표번호||"번호 없음")+' · 차변 '+won(g.debit)+' / 대변 '+won(g.credit)+'</small>'+
+        return '<details class="voucher" name="ledger-vouchers"><summary><span class="date">'+esc(g.day||"날짜 미정")+'</span><span class="subject"><b>'+esc(title)+'</b><small>'+esc(g.rows.map(account).join(" · "))+'</small></span><span class="amount">'+won(g.debit)+'<small class="'+(g.ok?"up":"down")+'">'+(g.ok?"확정":g.balanced?"확인 필요":"차대·분류 확인")+'</small></span></summary><div class="inside"><small>전표 '+esc(first.전표번호||"번호 없음")+' · 차변 '+won(g.debit)+' / 대변 '+won(g.credit)+'</small>'+
         g.rows.map(r=>'<button data-id="'+r.id+'" class="line">'+esc(r.기록)+'<small>'+esc([r.차변?"차변":"대변",account(r),won(r.차변||r.대변||0),r.생활사업,r.상태].filter(Boolean).join(" · "))+'　수정 ↗</small></button>').join("")+
         (g.balanced&&g.rows.length===2?'<button data-pair="'+first.id+'">양쪽 금액 수정</button>':"")+'</div></details>';
       }).join("")||empty;
@@ -702,13 +703,14 @@ const client = String.raw`async function start() {
       if(b.dataset.delta!==undefined){
         const delta=Number(b.dataset.delta);
         calMonth=delta?moveMonth(calMonth,delta):today().slice(0,7);
-        expanded.clear();draw();
+        openDay="";draw();
         $("#list [data-delta='"+delta+"']").focus({preventScroll:true});
         return;
       }
       if(b.dataset.more){
         const d=b.dataset.more;
-        if(expanded.has(d))expanded.delete(d);else expanded.add(d);
+        openDay=openDay===d?"":d;
+        allWeek=false;
         draw();$("#list [data-more='"+d+"']").focus({preventScroll:true});return;
       }
     }

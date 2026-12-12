@@ -71,7 +71,7 @@ export async function mountLexicon(root,{esc,link,label}){
     <p class="lx-save"></p>`;
   const search=$('#lex-search'),content=$('.lx-contents');
   const btn=(key,text,n='',state='',extra='')=>`<button type="button" data-lx="${key}" data-n="${n}" ${state===''?'':`aria-pressed="${state}"`} ${extra}>${text}</button>`;
-  const resources=g=>`<details class="lx-refs"><summary>참고 자료 ${g.sources.length}건</summary><div>${g.sources.map(([name,url])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)} ↗</a>`).join('')}</div></details>`;
+  const resources=(g,standalone=false)=>`<details class="lx-refs"${standalone?' name="lexicon"':''}><summary>참고 자료 ${g.sources.length}건</summary><div>${g.sources.map(([name,url])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)} ↗</a>`).join('')}</div></details>`;
   function toolbar(q){
     courses.forEach(({flat},i)=>{
       const b=$('[data-lx="tab"][data-n="'+i+'"]'),total=flat.filter(known).length;
@@ -84,7 +84,7 @@ export async function mountLexicon(root,{esc,link,label}){
   }
   function entry(t,open,lesson){
     const g=t.group;
-    return `<details class="lx-term" data-index="${t.index}" ${open?'open':''}>
+    return `<details name="lexicon" class="lx-term" data-index="${t.index}" ${open?'open':''}>
       <summary><span><b>${esc(t.ko)}</b><em>${esc(t.en)}</em></span><small>${known(t)?'✓ 익힘':review(t)?'복습':''}</small></summary>
       <div class="lx-meaning"><p>${esc(t.meaning)}</p><p><strong>예시</strong>${esc(t.example)}</p>
       <div class="lx-actions">${btn('known',known(t)?'✓ 익혔어요':'익혔어요',t.index,known(t))}${btn('review',review(t)?'복습 해제':'복습에 담기',t.index,review(t))}</div>
@@ -99,7 +99,7 @@ export async function mountLexicon(root,{esc,link,label}){
         <div class="lx-line"><span>단원 ${pad(u+1)} / ${course.groups.length}　·　${items.filter(known).length} / ${items.length} 익힘</span>${btn('quiz','단원 퀴즈 →')}</div>
         <h2>${esc(g.title)}</h2><p>${esc(g.goal)}</p>
         <p class="lx-tip"><strong>핵심</strong>${esc(g.tip)}</p>
-        <div class="lx-line">${resources(g)}<a href="${link(g.route)}">${esc(label(g.route))} 열기 ↗</a></div>
+        <div class="lx-line">${resources(g,true)}<a href="${link(g.route)}">${esc(label(g.route))} 열기 ↗</a></div>
       </div>
       <div class="lx-list">${items.map((t,i)=>entry(t,!i,true)).join('')}</div>
       <div class="lx-pager">${u>0?btn('jump','← 이전 단원',u-1):''}${btn('quiz','단원 퀴즈 →')}${u<steps.length-1?btn('jump','다음 단원 →',u+1):''}</div></div></div>`;
@@ -123,7 +123,7 @@ export async function mountLexicon(root,{esc,link,label}){
   }
   function draw(preserve=false){
     const q=normalize(search.value),course=courses[track],flat=course.flat;
-    const expanded=preserve?new Set([...root.querySelectorAll('.lx-term[open]')].map(d=>d.dataset.index)):null;
+    const expanded=preserve?$('.lx-term[open]')?.dataset.index:null;
     toolbar(q);
     let html;
     if(quiz)html=quizHTML();
@@ -151,7 +151,7 @@ export async function mountLexicon(root,{esc,link,label}){
         <div class="lx-list">${items.map((t,i)=>entry(t,!i,false)).join('')||`<p class="lx-empty">${empty}</p>`}</div>`;
     }
     content.innerHTML=html;
-    if(expanded)root.querySelectorAll('.lx-term').forEach(d=>{d.open=expanded.has(d.dataset.index)});
+    if(preserve)root.querySelectorAll('.lx-term').forEach(d=>{d.open=d.dataset.index===expanded});
   }
   function start(items){
     quiz={pos:0,deck:shuffle(items).map(t=>question(t,courses[track].flat))};

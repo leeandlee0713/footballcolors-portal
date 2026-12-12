@@ -26,7 +26,7 @@ export function toolList(groups,esc) {
 }
 function businessRow(p,i,esc) {
  const links=(p.links || []).map(([label,route])=>`<a href="${base}#${esc(route)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`).join('');
- return `<details id="biz-${i}" style="--tone:${tones[i]}" ${!i?'open':''}>
+ return `<details name="business" id="biz-${i}" style="--tone:${tones[i]}" ${!i?'open':''}>
   <summary><span>0${i+1}</span><b>${esc(p.name)}</b><em>${esc(p.type)}</em><i></i></summary>
   <div><h3>${esc(p.role)}</h3><p>${esc(p.detail)}</p>
   ${p.products?`<dl class="tech-products">${p.products.map(([name,what])=>`<div><dt>${esc(name)}</dt><dd>${esc(what)}</dd></div>`).join("")}</dl>`:""}

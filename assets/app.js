@@ -1,4 +1,4 @@
-import { mountLexicon } from "./lexicon.mjs?v=lex1";
+import { mountLexicon } from "./lexicon.mjs?v=accordion1";
 import {
   FIELD_LABELS,
   STATUS_LABELS,
@@ -20,7 +20,7 @@ import {
 } from "./core.mjs";
 import { createStore } from "./store.mjs";
 
-import { homepage, toolList } from "./home.mjs?v=four1";
+import { homepage, toolList } from "./home.mjs?v=accordion1";
 import { vault } from "./vault.mjs";
 import { STORAGE_KEY } from "./store.mjs";
 import { idIssuers, normalizeLedger } from "./core.mjs";
@@ -815,7 +815,7 @@ function operations(){
  <p>${alt('진행','하는 일')} ${open.length}건　<span class="${late?'late':''}">${alt('기한 초과','늦은 일')} ${late}건</span></p>
  <p class="small">${unit.staff.slice(2).map((s,j)=>s.name+' '+loads[j]+'건').join('　')}</p>
  ${operate("delegate",'+ '+unit.staff[worker].name+' · '+alt('업무 배정','일 주기'),'data-team="'+i+'"',true)}
- ${open.length?`<details><summary>${alt('업무 확인·수정','맡은 일 보기')}</summary>${open.map(r=>queue(r,'tasks',facts(r,'tasks'))).join('')}</details>`:''}
+ ${open.length?`<details name="unit-work"><summary>${alt('업무 확인·수정','맡은 일 보기')}</summary>${open.map(r=>queue(r,'tasks',facts(r,'tasks'))).join('')}</details>`:''}
  </section>`).join('')}</div>
  <section class="focus"><div class="section-head"><h2>${alt('오늘까지 후속 연락','연락할 팀')} <small>${follow.length}건</small></h2><a href="${link('deals')}">${label('deals')} ↗</a></div>
  ${follow.map(r=>queue(r,'deals',stateName('deals',r.stage))).join('')||empty(alt('기한이 도래한 연락이 없습니다.','오늘 연락할 팀이 없어요.'))}</section>`
@@ -924,7 +924,7 @@ function detail(k,r){
  let content='';
  if(task){
    content=`<div class="steps">${[staffFor(r,0),staffFor(r,1),staffFor(r,2),{name:'이중협',model:'대표'}].map((p,i)=>`<span class="${s===i?'now':''}">${p.model}<br>${p.name}</span>`).join('')}</div>
-   ${r.replies.map((v,i)=>`<details><summary>${stages.tasks[i]} 결과</summary><p class="pre">${esc(v)}</p></details>`).join('')}`;
+   ${r.replies.map((v,i)=>`<details name="record-section"><summary>${stages.tasks[i]} 결과</summary><p class="pre">${esc(v)}</p></details>`).join('')}`;
    if(s<3)content+=`<h3>${staffFor(r).model}에 전달할 요청문</h3><textarea readonly rows="5" id="prompt">${esc(promptFor(r,s))}</textarea>${operate("copy","요청문 복사")}<p class="small">복사한 내용을 해당 AI 채팅에 붙여넣으세요. 답을 받아 아래에 저장하면 다음 단계에서 불러옵니다.</p>${area('reply',staffFor(r).model+' 작업 결과',r.replies[s])}<div class="flex">${operate("draft","결과 임시저장")}${operate("advance",s===2?'대표 확인으로 이동':staffFor(r,s+1).model+'에 넘길 준비','',true)}</div>`;
    if(s===3)content+=operate('advance','대표 확인 · 완료 처리','',true);
    if(s>0)content+=operate('back',s===4?'다시 열기':'이전 단계로 돌려보내기');
@@ -937,7 +937,7 @@ function detail(k,r){
    if(s===3)content='<p>수정 후 다시 결재를 올릴 수 있습니다.</p>';
    if(s===2&&r.type==='지출결의서')content=r.fin?`<p>장부 반영 완료 · ${esc(r.fin)}${store.list('ledger').some(e=>e.id===r.fin&&e.memo.includes(r.id))?'':' (거래 삭제됨)'}</p>`:operate('pay','실제 지급한 금액 장부에 기록','',true);
  }
- openPanel(r.title,line+content+`<details><summary>처리 기록</summary>${r.log.map(l=>'<p class="small">'+esc(l)+'</p>').join('')}</details><div class="flex">${canEdit?operate('change','수정'):''}${doc&&(s===1||s===2)?'':operate('remove','삭제')}</div>`);
+ openPanel(r.title,line+content+`<details name="record-section"><summary>처리 기록</summary>${r.log.map(l=>'<p class="small">'+esc(l)+'</p>').join('')}</details><div class="flex">${canEdit?operate('change','수정'):''}${doc&&(s===1||s===2)?'':operate('remove','삭제')}</div>`);
  panel.onclick=async e=>{
   const el=e.target.closest('[data-do]');if(!el)return;
   const action=el.dataset.do;
