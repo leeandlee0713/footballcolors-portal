@@ -685,7 +685,7 @@ document.addEventListener("input", (ev) => {
 
 /* ── 라우팅과 렌더 ──────────────────────────────────────── */
 
-import { dailyPlan, briefing } from "./operations.mjs";
+import { dailyPlan, briefing, taskStaff, taskStep, webInstructions, workerIndex } from "./operations.mjs?v=webteam1";
 const modules=[
  ["dashboard","대시보드","오늘 할 일","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
  ["tasks","업무 보드","일 나누기","M3 4h18v16H3zM8 4v16m6-16v16"],
@@ -706,7 +706,7 @@ const helpers={
  docs:'팀에서 돈을 쓰거나 중요한 글을 올리기 전에 대표에게 먼저 물어봐요. 허락을 받아도 돈이 저절로 나가지는 않아요.',
  ledger:'노션 전표를 눌러 자세히 살펴보세요. 수익과 비용은 확인이 끝난 전표만 더해요.',
  deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
- org:'한지훈 부사장이 네 팀에 일을 나눠 줘요. Gemini가 재료를 모으면 GPT가 만들고 Claude가 다시 살펴봐요. 중요한 일은 중협 대표가 결정해요.',
+ org:'한지훈 부사장이 네 부서에 일을 나눠 줘요. 웹사이트나 디자인을 바꾸고 싶으면 테크본부 아래 웹운영·디자인팀의 이름표를 눌러 보세요.',
  tools:'업무별로 어떤 도구를 쓰는지 살펴보세요. 사업 이름 옆에서 그 일을 맡을 팀을 찾을 수 있어요.',
  manual:'처음이라면 첫 단원부터 읽고 퀴즈를 풀어 보세요. 모르는 말은 검색하거나 A–Z에서 영문 첫 글자로 찾을 수 있어요.',
  data:'백업에는 브라우저 기록만 들어가요. 노션 기록은 따로 보관돼요. 다른 기기로 옮기려면 파일로 저장해 두세요. 비밀번호를 정하면 남이 내 기록을 읽기 어려워져요.'
@@ -731,8 +731,8 @@ const glossary=[
  ['COO · 최고운영책임자','대표가 정한 목표에 맞춰 여러 부서의 일과 자원을 조율하는 임원','경기가 두 개 겹치면 누가 어디를 취재할지 정해요.','operations'],
  ['Chief of Staff · 대표비서실장','대표의 시간과 결정할 일을 정리하고 후속 조치를 챙기는 사람','감독이 훈련하는 동안 회의 안건을 모으고 필요한 결정만 물어봐요.','operations']
 ];
-const stages={tasks:['Gemini 실무','GPT 팀장','Claude 총괄','대표 확인','완료'],docs:['기안','결재 대기','승인','반려'],deals:['발굴','상담','제안','시범 운영','계약','종료']};
-const simple={tasks:['자료 모으기','만들기','확인하기','대표에게 묻기','끝냈어요'],docs:['쓰기','기다리는 중','허락받음','다시 쓰기'],deals:['팀 찾기','이야기하기','방법 제안','시험해 보기','약속 완료','그만두기']};
+const stages={tasks:['실무 작업','제작·점검','총괄 검토','대표 확인','완료'],docs:['기안','결재 대기','승인','반려'],deals:['발굴','상담','제안','시범 운영','계약','종료']};
+const simple={tasks:['일 시작하기','만들고 살피기','확인하기','대표에게 묻기','끝냈어요'],docs:['쓰기','기다리는 중','허락받음','다시 쓰기'],deals:['팀 찾기','이야기하기','방법 제안','시험해 보기','약속 완료','그만두기']};
 const newNames={tasks:['업무 추가','일 적기'],docs:['문서 기안','허락 요청 쓰기'],deals:['영업 기회 추가','팀 적기'],schedules:['일정 추가','약속 적기'],ledger:['거래 추가','돈 기록하기']};
 const simpleFields={title:'무슨 약속인가요?',date:'날짜',time:'몇 시인가요?',category:'어떤 종류인가요?',owner:'누가 맡나요?',priority:'얼마나 급한가요?',status:'어디까지 했나요?',notes:'기억할 말',type:'받았나요, 썼나요?',item:'무슨 돈인가요?',amount:'얼마인가요? (원)',paymentMethod:'어떻게 주고받았나요?',project:'어느 일인가요?',memo:'기억할 말'};
 const alt=(a,b)=>ui.easy?b:a;
@@ -743,7 +743,9 @@ const panel=$('#panel');
 const icon=d=>`<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const operate=(action,name,attr='',primary=false)=>`<button type="button" data-do="${action}" ${attr} class="${primary?'primary':''}">${name}</button>`;
 const fresh=k=>operate('new','+ '+newNames[k][+ui.easy],`data-k="${k}"`,true);
-const staffFor=(r,step=r.stage)=>company.units[r.team].staff[step===0?(r.worker===3?3:2):step===1?1:0];
+const staffFor=(r,step=r.stage)=>taskStaff(company.units[r.team],r,step);
+const stepFor=(r,step=r.stage)=>taskStep(company.units[r.team],r,step);
+const webTask=r=>!!staffFor(r,0).webRole;
 const facts=(r,k)=>k==='tasks'?r.stage<3?staffFor(r).name:r.stage===3?'이중협':'완료':k==='docs'?r.type:r.contact;
 function openPanel(title,body,submit){
  panel.onclick=null;panel.innerHTML=`<form><div class="section-head"><h2 id="panel-title">${esc(title)}</h2>${operate('close','×','aria-label="닫기"')}</div>${body}<p class="form-error" role="alert"></p>${submit?'<button class="primary">저장</button>':''}</form>`;
@@ -809,12 +811,13 @@ function operations(){
  <section class="focus"><div class="section-head"><h2>${alt('대표 결정 대기','대표가 봐야 할 일')} <small>${decisions.length}건</small></h2><a href="${link('docs')}">${label('docs')} ↗</a></div>
  ${decisions.map(r=>queue(r,r.kind,stateName(r.kind,r.stage))).join('')||empty(alt('결재 대기 문서와 대표 확인 단계의 업무가 없습니다.','허락을 기다리는 일이 없어요.'))}</section></div>
  <div class="section-head"><h2>${alt('부서별 업무 배분','어느 팀에 맡길까요?')} <small>${alt('기한 초과','늦은 일')} ${overdue}건</small></h2><a href="${link('tasks')}">${label('tasks')} ↗</a></div>
- <p class="note">${alt('실무 단계의 미완료 건수가 적은 담당자를 먼저 제안합니다. 업무 성격과 분량을 확인하고 변경할 수 있습니다.','맡은 일이 적은 사람을 먼저 골라 줘요. 일을 더 잘 아는 사람으로 바꿔도 돼요.')}</p>
+ <p class="note">${alt('일반 업무는 실무 단계의 미완료 건수가 적은 담당자를 먼저 제안합니다. 웹운영·디자인팀 업무는 전문 분야에 맞게 직접 선택하세요.','웹사이트는 정유진, 화면 디자인은 김태오에게 맡길 수 있어요.')}</p>
  <div class="dispatch">${groups.map(({unit,open,loads,worker,late},i)=>`<section>
  <h3>${unit.name}<small>${unit.staff[0].name} 총괄</small></h3>
  <p>${alt('진행','하는 일')} ${open.length}건　<span class="${late?'late':''}">${alt('기한 초과','늦은 일')} ${late}건</span></p>
- <p class="small">${unit.staff.slice(2).map((s,j)=>s.name+' '+loads[j]+'건').join('　')}</p>
+ <p class="small">${unit.staff.slice(2).map((s,j)=>s.webRole?'':s.name+' '+loads[j]+'건').filter(Boolean).join('　')}</p>
  ${operate("delegate",'+ '+unit.staff[worker].name+' · '+alt('업무 배정','일 주기'),'data-team="'+i+'"',true)}
+ ${unit.webTeam?`<div class="web-delegate"><b>${esc(unit.webTeam.name)}</b>${unit.staff.map((s,j)=>s.webRole?operate('delegate',`+ ${esc(s.name)} · ${s.webRole==='design'?'디자인':'웹운영'} (${loads[j-2]}건)`,`data-team="${i}" data-i="${j}"`):'').join('')}</div>`:''}
  ${open.length?`<details name="unit-work"><summary>${alt('업무 확인·수정','맡은 일 보기')}</summary>${open.map(r=>queue(r,'tasks',facts(r,'tasks'))).join('')}</details>`:''}
  </section>`).join('')}</div>
  <section class="focus"><div class="section-head"><h2>${alt('오늘까지 후속 연락','연락할 팀')} <small>${follow.length}건</small></h2><a href="${link('deals')}">${label('deals')} ↗</a></div>
@@ -853,9 +856,25 @@ function rolesList(){
 function toolsView(){
  return `<div class="office-tools">${toolList(company.toolGroups,esc)}</div><h2>사업과 역할</h2>${rolesList()}`;
 }
+function personCard(p,t,i){
+ const info=[p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
+ return `<button type="button" data-do="person" data-team="${t}" data-i="${i}" class="person p${i}"><small>${esc(p.model)} · ${esc(p.title)}</small><b>${esc(p.name)}</b><span>${esc(info)}</span></button>`;
+}
+function webGroup(unit,t){
+ if(!unit.webTeam)return '';
+ const team=unit.webTeam;
+ return `<div class="web-group" role="group" aria-label="${esc(team.name)}">
+   <div class="web-intro"><small>${esc(unit.name)} 산하</small><h3>${esc(team.name)}</h3><p>${esc(alt(team.scope,team.easy))}</p></div>
+   ${unit.staff.map((p,i)=>p.webRole?personCard(p,t,i):'').join('')}
+ </div>`;
+}
 function org(){
- return `<p class="note">${alt('이중협 대표 외 17명은 가상의 AI 직원입니다. 운영부사장은 네 부서의 업무를 조율하고 각 총괄은 소속 부서의 결과물을 검토합니다.','대표 외 17명은 AI에게 붙여 준 가상 인물이에요. 이름표를 눌러 보세요.')}</p>
- <div class="org"><b>이중협 <span>대표이사 · 최종 결정</span></b>${cooCard()}<div class="tree">${company.units.map((unit,t)=>`<section><h2>${unit.name}</h2>${unit.staff.map((p,i)=>`<button data-do="person" data-team="${t}" data-i="${i}" class="person p${i}"><small>${p.model} · ${p.title}</small><b>${p.name}</b><span>${p.gender} · ${p.age}세</span></button>`).join('')}</section>`).join('')}</div></div>
+ const total=company.units.reduce((n,u)=>n+u.staff.length,1);
+ return `<p class="note">${alt(`이중협 대표 외 ${total}명은 가상의 AI 직원입니다. 운영부사장은 네 부서의 업무를 조율합니다. 직원 이름을 누르면 역할을 확인하고 업무를 등록할 수 있습니다.`,`대표 외 ${total}명은 AI에게 붙여 준 가상 인물이에요. 이름표를 눌러 보세요.`)}</p>
+ <div class="org"><b>이중협 <span>대표이사 · 최종 결정</span></b>${cooCard()}<div class="tree">
+ ${company.units.map((unit,t)=>`<section><h2>${esc(unit.name)}</h2>${unit.staff.map((p,i)=>p.webRole?'':personCard(p,t,i)).join('')}</section>`).join('')}
+ ${company.units.map(webGroup).join('')}
+ </div></div>
  ${ui.easy?easyOrg():''}
  <div class="section-head"><h2>사업과 역할</h2><a href="${link('tools')}">사용 도구 ↗</a></div>${rolesList()}
  ${ui.easy?'':`<h2>운영 원칙</h2>${company.governance.map(g=>`<p class="note"><b>${esc(g.title)}</b>　${esc(g.items.join(' '))}</p>`).join('')}`}`
@@ -879,7 +898,11 @@ function editRow(k,old={},preset={}){
  const task=k==='tasks',deal=k==='deals',doc=k==='docs';
  const project=company.options.projects.includes(ui.project)?ui.project:company.options.projects[0];
  const r={date:today,team:ui.team!==''?Number(ui.team):company.portfolio.find(p=>p.name===project)?.team??0,project,stage:0,log:[],replies:[],amount:0,...old,...preset};
- const workers=t=>selectField('worker',alt('실무 담당 · Gemini','누가 자료를 모을까요?'),company.units[t].staff.slice(2).map(p=>p.name+' · '+p.roles),r.worker===3?1:0,true);
+ const workers=t=>{
+   const unit=company.units[t];
+   const names=unit.staff.slice(2).map(p=>p.name+' · '+p.model+' · '+(p.webRole?unit.webTeam.name+' / '+p.title:p.roles));
+   return selectField('worker',alt('실무 담당','누가 맡을까요?'),names,t===r.team?workerIndex(unit,r.worker)-2:0,true);
+ };
  const fields=`${input("title",deal?alt("구단 · 거래처","어떤 팀인가요?"):doc?alt("문서 제목","무엇을 허락받을까요?"):alt("업무명","어떤 일을 할까요?"),r.title,'required maxlength="120"')}
  <div class="form-grid">${selectField('project',alt('사업','어느 일인가요?'),[...new Set([...company.options.projects,r.project])],r.project)}${selectField('team',alt('주관 부서','어느 팀이 맡나요?'),company.units.map(u=>u.name),r.team,true)}</div>
  ${task?`<div id="workers">${workers(r.team)}</div>`:''}
@@ -899,11 +922,13 @@ function editRow(k,old={},preset={}){
      row.stage=0;row.replies=[];
    }
    if(doc&&r.stage===3)row.stage=0;
-   putRow(k,row,(old.id?'수정':ui.route==='operations'?'전사 운영실 배정 · '+company.units[row.team].staff[row.worker].name:'등록')+' · '+stateName(k,row.stage));
+   putRow(k,row,(old.id?'수정':ui.route==='operations'?'전사 운영실 배정 · '+company.units[row.team].staff[row.worker].name:'등록')+' · '+(task?stepFor(row):stateName(k,row.stage)));
  });
  const teamSelect=$('[name=team]',panel);
  if(task)teamSelect.onchange=e=>$('#workers',panel).innerHTML=workers(+e.target.value);
  if(!old.id)$('[name=project]',panel).onchange=e=>{
+   // Keep the selected web specialist when the requesting project changes.
+   if(task&&company.units[+teamSelect.value].staff[Number($('[name=worker]',panel).value)+2]?.webRole)return;
    const p=company.portfolio.find(p=>p.name===e.target.value);
    teamSelect.value=String(p?.team??0);
    if(task)$('#workers',panel).innerHTML=workers(+teamSelect.value);
@@ -911,21 +936,28 @@ function editRow(k,old={},preset={}){
 }
 function promptFor(r,step){
  const p=staffFor(r,step),biz=company.portfolio.find(b=>b.name===projectName(r.project));
- return [`[풋볼컬러스 / ${company.units[r.team].name}] ${p.name} · ${p.model} ${p.title}`,
+ const web=webTask(r), unit=company.units[r.team];
+ const instructions=web?[
+   `대상 화면과 사용자의 문제를 먼저 밝히고 ${p.deliverable}을 작성하세요. 확인하지 못한 내용은 따로 적으세요.`,
+   '앞선 결과를 본인 담당 범위에서 교차 점검하세요. 정상·오류·미확인 항목과 개발팀이 재현할 수 있는 수정 기준을 제시하세요.',
+   '기술 영향과 원복 방법을 검토하고, 개발팀 조치와 대표 결정이 필요한 사항을 구분하세요.'
+ ]:['확인된 사실과 추정을 구분하고 출처와 초안을 정리하세요.','앞 단계의 근거를 대조하고 실제 완성본과 검증 결과를 제출하세요.','결과를 검토하고 오류, 보완점, 최종 권고와 대표 결정 사항을 구분하세요.'];
+ return [`[풋볼컬러스 / ${unit.name}${web?' / '+unit.webTeam.name:''}] ${p.name} · ${p.model} ${p.title}`,
  '업무 '+r.title,'프로젝트 '+projectName(r.project)+' / 기한 '+r.date,biz&&'사업 역할 '+biz.work,biz&&'사용 도구 '+biz.tools.join(', '),'담당 범위 '+p.roles,'요청 사항 '+(r.notes||'미기재'),r.source&&'참고 자료 '+r.source,
- ...r.replies.slice(0,step).map((v,i)=>stages.tasks[i]+' 결과\n'+v),
- ['확인된 사실과 추정을 구분하고 출처와 초안을 정리하세요.','앞 단계의 근거를 대조하고 실제 완성본과 검증 결과를 제출하세요.','결과를 검토하고 오류, 보완점, 최종 권고와 대표 결정 사항을 구분하세요.'][step],
+ ...r.replies.slice(0,step).map((v,i)=>stepFor(r,i)+' 결과\n'+v),
+ instructions[step],
+ web&&'게재 동의와 콘텐츠는 담당 부서에 확인하고, 승인되지 않은 게시·배포는 하지 마세요. 실제 점검과 제안을 구분하세요.',
  '외부 발송이나 유료 집행은 하지 마세요. 다음 담당자에게 넘길 결과를 짧게 정리하세요.'].filter(Boolean).join('\n\n')
 }
 function detail(k,r){
  const task=k==='tasks',deal=k==='deals',doc=k==='docs',s=r.stage;
  const canEdit=(!doc||s===0||s===3)&&(!task||s<4);
- const line=`<p class="note">${esc(projectName(r.project))} · ${company.units[r.team].name} · ${stateName(k,s)}<br>${deal?'다음 연락':'기한'} ${esc(r.date)}　${task?esc(r.priority):formatWon(r.amount)} ${doc?esc(r.type):esc(r.contact)}</p><p class="pre">${esc(r.notes)}</p>`;
+ const line=`<p class="note">${esc(projectName(r.project))} · ${company.units[r.team].name} · ${task&&webTask(r)?company.units[r.team].webTeam.name+' · ':''}${task?stepFor(r):stateName(k,s)}<br>${deal?'다음 연락':'기한'} ${esc(r.date)}　${task?esc(r.priority):formatWon(r.amount)} ${doc?esc(r.type):esc(r.contact)}</p><p class="pre">${esc(r.notes)}</p>`;
  let content='';
  if(task){
    content=`<div class="steps">${[staffFor(r,0),staffFor(r,1),staffFor(r,2),{name:'이중협',model:'대표'}].map((p,i)=>`<span class="${s===i?'now':''}">${p.model}<br>${p.name}</span>`).join('')}</div>
-   ${r.replies.map((v,i)=>`<details name="record-section"><summary>${stages.tasks[i]} 결과</summary><p class="pre">${esc(v)}</p></details>`).join('')}`;
-   if(s<3)content+=`<h3>${staffFor(r).model}에 전달할 요청문</h3><textarea readonly rows="5" id="prompt">${esc(promptFor(r,s))}</textarea>${operate("copy","요청문 복사")}<p class="small">복사한 내용을 해당 AI 채팅에 붙여넣으세요. 답을 받아 아래에 저장하면 다음 단계에서 불러옵니다.</p>${area('reply',staffFor(r).model+' 작업 결과',r.replies[s])}<div class="flex">${operate("draft","결과 임시저장")}${operate("advance",s===2?'대표 확인으로 이동':staffFor(r,s+1).model+'에 넘길 준비','',true)}</div>`;
+   ${r.replies.map((v,i)=>`<details name="record-section"><summary>${stepFor(r,i)} 결과</summary><p class="pre">${esc(v)}</p></details>`).join('')}`;
+   if(s<3)content+=`<h3>${staffFor(r).model}에 전달할 요청문</h3><textarea readonly rows="5" id="prompt">${esc(promptFor(r,s))}</textarea>${operate("copy","요청문 복사")}<p class="small">복사한 내용을 해당 AI 채팅에 붙여넣으세요. 답을 받아 아래에 저장하면 다음 단계에서 불러옵니다.</p>${area('reply',staffFor(r).model+' 작업 결과',r.replies[s])}<div class="flex">${operate("draft","결과 임시저장")}${operate("advance",s===2?'대표 확인으로 이동':webTask(r)?staffFor(r,s+1).name+'에게 넘길 준비':staffFor(r,s+1).model+'에 넘길 준비','',true)}</div>`;
    if(s===3)content+=operate('advance','대표 확인 · 완료 처리','',true);
    if(s>0)content+=operate('back',s===4?'다시 열기':'이전 단계로 돌려보내기');
    content+=operate('docfrom','이 업무로 결재 문서 작성');
@@ -950,9 +982,9 @@ function detail(k,r){
     if(s<3&&!reply)return fail('AI 작업 결과를 먼저 적어주세요.');
     const replies=r.replies.slice(0,s);if(s<3)replies.push(reply);
     const next=action==='draft'?s:s+1;
-    change(next,'결과 저장 · '+stages.tasks[next],{replies});break;
+    change(next,'결과 저장 · '+stepFor(r,next),{replies});break;
    }
-   case 'back':change(s-1,'이전 단계 · '+stages.tasks[s-1],{replies:r.replies.slice(0,s)});break;
+   case 'back':change(s-1,'이전 단계 · '+stepFor(r,s-1),{replies:r.replies.slice(0,s)});break;
    case 'send':change(1,'대표 결재 대기');break;
    case 'recall':change(0,'기안 회수');break;
    case 'allow':change(2,'대표 승인 · '+(decision||'의견 없음'));break;
@@ -1011,6 +1043,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='delegate'){
    const g=dailyPlan(store.state,company,today).groups[+team];
+   if(i!=null&&company.units[+team].staff[+i]?.webRole)return editRow('tasks',{}, {team:+team,worker:+i,project:'전사공통'});
    return editRow('tasks',{}, {team:+team,worker:g.worker,project:company.portfolio.find(p=>p.team===+team)?.name||'전사공통'});
  }
  if(a==='protect')return protect();
@@ -1019,11 +1052,12 @@ document.addEventListener('click',async e=>{
  if(a==='detail')return detail(k,store.list(k).find(x=>x.id===id));
  if(a==='person'){
    const u=company.units[team],p=u.staff[i];
-   const txt=`풋볼컬러스 ${u.name} ${p.title} ${p.name}의 역할을 맡아 주세요. 담당 업무는 ${p.roles}입니다. Gemini 실무 담당이 자료를 준비하고, GPT 팀장이 제작과 검증을, Claude 총괄이 검토를 맡습니다. 본인 단계의 결과와 다음 담당자에게 전달할 사항을 구분해 주세요.`;
-   openPanel(p.name+' · '+p.model,`<p>${u.name} · ${p.title} · ${p.gender} · ${p.age}세</p><h3>${p.roles}</h3><textarea readonly rows="6">${txt}</textarea>${operate('profile','역할 요청문 복사')}${operate('assign','이 부서에 업무 등록','',true)}`);
+   const txt=p.webRole?webInstructions(u,p):`풋볼컬러스 ${u.name} ${p.title} ${p.name}의 역할을 맡아 주세요. 담당 업무는 ${p.roles}입니다. Gemini 실무 담당이 자료를 준비하고, GPT 팀장이 제작과 검증을, Claude 총괄이 검토를 맡습니다. 본인 단계의 결과와 다음 담당자에게 전달할 사항을 구분해 주세요.`;
+   const info=[u.name,p.webRole&&u.webTeam.name,p.title,p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
+   openPanel(p.name+' · '+p.model,`<p>${esc(info)}</p><h3>${esc(p.roles)}</h3>${p.deliverable?`<p class="note"><b>산출물</b>　${esc(p.deliverable)}</p>`:''}<textarea aria-label="역할 요청문" readonly rows="6">${esc(txt)}</textarea>${operate('profile','역할 요청문 복사')}${operate('assign',p.webRole?p.name+'에게 업무 등록':'이 부서에 업무 등록','',true)}`);
    panel.onclick=async ev=>{
      if(ev.target.dataset.do==='profile'){await copyText(txt,'요청문을');ev.target.textContent='복사 완료'}
-     if(ev.target.dataset.do==='assign')editRow('tasks',{}, {team:+team,worker:+i===3?3:2,project:company.portfolio.find(p=>p.team===+team)?.name||'전사공통'})
+     if(ev.target.dataset.do==='assign')editRow('tasks',{}, {team:+team,worker:workerIndex(u,+i),project:p.webRole?'전사공통':company.portfolio.find(p=>p.team===+team)?.name||'전사공통'})
    }
  }
 });
@@ -1055,7 +1089,7 @@ function easyLedger(){
  ${rows.map(r=>`<button class="line" data-action="edit" data-kind="ledger" data-id="${esc(r.id)}"><span>${esc(fmtDay(r.date))}</span><b>${esc(r.item)}</b><span>${r.type==='income'?'받음':'씀'} · ${formatWon(r.amount)}</span></button>`).join('')||empty('아직 적은 돈이 없어요.')}<p class="hint">기록을 누르면 고칠 수 있어요. 기록을 지우려면 회사 내부 화면의 재정장부를 열어 주세요.</p></section>`
 }
 function easyOrg(){
- return `<h2>어떤 일을 맡길까요?</h2><div class="walk">${['축구팀에 보낼 제안서를 쓰고 돈을 관리해요.','유스 웹사이트와 SNS에 소식을 올리고 매거진에 인터뷰를 실어요.','코치들이 경기를 분석하고 훈련 자료와 전술 영상을 만들어요.','TECH에서 경기 분석, 클립 분류와 선수 영상 편집 도구를 만들어요.'].map((desc,i)=>`<div><h3>${company.units[i].name}</h3><p>${desc}</p></div>`).join('')}</div>`
+ return `<h2>어떤 일을 맡길까요?</h2><div class="walk">${['축구팀에 보낼 제안서를 쓰고 돈을 관리해요.','유스 웹사이트와 SNS에 소식을 올리고 매거진에 인터뷰를 실어요.','코치들이 경기를 분석하고 훈련 자료와 전술 영상을 만들어요.','경기 분석과 영상 편집 도구를 만들어요. 웹운영·디자인팀은 회사 웹사이트와 모바일 화면도 살펴요.'].map((desc,i)=>`<div><h3>${company.units[i].name}</h3><p>${desc}</p></div>`).join('')}</div>`
 }
 function easyData(){
  return `<section class="focus"><h2>1. 내 기록 잠그기</h2><p>함께 쓰는 기기에서는 비밀번호를 정해 두세요. 잊으면 다시 찾을 수 없어요.</p><br>${safe.protected?operate("lock","잠그기"):operate("protect","비밀번호 정하기")}</section>
@@ -1162,7 +1196,7 @@ $('#tabs').onkeydown=e=>{
 
 async function start() {
   try {
-    const res = await fetch('data/company.json?v=four1');
+    const res = await fetch('data/company.json?v=webteam1');
     if (!res.ok) throw new Error(String(res.status));
     company = await res.json();
     company.options.projects = [...company.portfolio.map(p=>p.name),'전사공통'];
