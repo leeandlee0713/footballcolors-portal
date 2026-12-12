@@ -88,7 +88,7 @@ export function createStore(storage) {
       const extra={};
       for(const kind of ["tasks","deals","docs"]){
         const rows = data.version===1 ? [] : data[kind];
-        if(!Array.isArray(rows)||rows.some(x=>!x||!/^[-a-zA-Z0-9]+$/.test(x.id)||typeof x.title!=='string'||!Number.isInteger(x.stage)||x.stage<0||x.stage>({tasks:4,deals:5,docs:3})[kind]||!Number.isInteger(x.team)||x.team<0||x.team>3||typeof x.date!=='string'||!Array.isArray(x.log)||!Array.isArray(x.replies)||!Number.isSafeInteger(x.amount)||x.amount<0)||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error("항목 오류");
+        if(!Array.isArray(rows)||rows.some(x=>!x||!/^[-a-zA-Z0-9]+$/.test(x.id)||typeof x.title!=='string'||!Number.isInteger(x.stage)||x.stage<0||x.stage>({tasks:4,deals:5,docs:3})[kind]||!Number.isInteger(x.team)||x.team<0||x.team>4||typeof x.date!=='string'||!Array.isArray(x.log)||!Array.isArray(x.replies)||!Number.isSafeInteger(x.amount)||x.amount<0)||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error("항목 오류");
         extra[kind]=rows;
       }
       const pick = (kind) =>

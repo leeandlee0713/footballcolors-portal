@@ -1,17 +1,24 @@
-// Append new staff without changing the numeric keys in existing v1/v2 records.
+// Keep the four department keys intact. The COO's direct report has a separate assignment key.
+export function assignmentUnits({units,executive,directReport}){
+  return [...units,{
+    name:'운영부사장 직속', intake:directReport.name, staff:[directReport],
+    supervisor:{...executive,group:'전사 운영',roles:executive.roles.join(' · ')}
+  }];
+}
 export function workerIndex(unit, index) {
-  return Number.isInteger(index) && index >= 0 && unit.staff[index] ? index : 2;
+  return Number.isInteger(index) && index >= 0 && unit.staff[index] ? index : unit.supervisor ? 0 : 2;
 }
 
 export function intakeIndex(unit, project) {
   const name = project?.intake || unit.intake;
   const index = unit.staff.findIndex(p => p.name === name);
-  return index < 0 ? 2 : index;
+  return index < 0 ? workerIndex(unit) : index;
 }
 
 export function taskStaff(unit, task, step = task.stage) {
   const owner = unit.staff[workerIndex(unit, task.worker)];
   if (step === 0) return owner;
+  if (unit.supervisor) return unit.supervisor;
   if (step === 1) {
     if (task.flow === 'specialist') return unit.staff.find(p => p.name === owner.reviewer);
     // Earlier tasks recorded a different reviewer. Keep both pending work and history intact.
@@ -22,9 +29,9 @@ export function taskStaff(unit, task, step = task.stage) {
 }
 
 export function taskRoute(unit, task) {
-  if (task.flow !== 'specialist') return [0,1,2,3,4];
+  if (!unit.supervisor && task.flow !== 'specialist') return [0,1,2,3,4];
   if (task.delegated === true) return [0,1,4];
-  const head = unit.staff[0];
+  const head = unit.supervisor || unit.staff[0];
   return [taskStaff(unit,task,0), taskStaff(unit,task,1)].includes(head)
     ? [0,1,3,4] : [0,1,2,3,4];
 }
@@ -38,8 +45,9 @@ export function taskStep(unit, task, step = task.stage) {
 }
 
 export function roleInstructions(unit, person) {
+  const team=person.title.startsWith(person.group)?unit.name:unit.name+' '+person.group;
   return [
-    `풋볼컬러스 ${unit.name} ${person.group}의 ${person.title} ${person.name}(${person.model}) 역할을 맡아 주세요.`,
+    `풋볼컬러스 ${team} ${person.title} ${person.name}${person.rank?' '+person.rank:''}(${person.model}) 역할을 맡아 주세요.`,
     `담당 업무 — ${person.roles}`,
     `결과물 — ${person.deliverable}`,
     `검토 요청 — ${person.reviewer}에게 확인할 항목과 근거를 정리하세요. ${person.handoff}`,
@@ -57,17 +65,19 @@ export function dailyPlan({tasks,schedules,docs,deals},company,date){
   const calendar=schedules.filter(r=>r.date===date&&r.owner===company.ceo&&r.status!=="done")
     .sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
   const meetings=calendar.map(r=>({...r,conflict:!!r.time&&calendar.some(other=>other!==r&&other.time===r.time)}));
-  const groups=company.units.map((unit,i)=>{
+  const groups=assignmentUnits(company).map((unit,i)=>{
     const open=active.filter(r=>r.team===i).sort(ordered);
     const loads = unit.staff.map(p => open.filter(r => taskStaff(unit,r) === p).length);
-    return {unit,open,loads,late:open.filter(r=>r.date<date).length};
+    return {unit,team:i,open,loads,late:open.filter(r=>r.date<date).length};
   });
   const follow=deals.filter(r=>r.stage<4&&r.date<=date).sort(ordered);
-  return {date,groups,meetings,decisions,follow,overdue:active.filter(r=>r.date<date).length};
+  const direct=groups.pop();
+  return {date,groups,direct,meetings,decisions,follow,overdue:active.filter(r=>r.date<date).length};
 }
 
 export function briefing(plan,company,withTitles=false){
-  const {date,meetings,decisions,groups,follow}=plan;
+  const {date,meetings,decisions,follow}=plan;
+  const groups=[...plan.groups,plan.direct];
   const coo=company.executive;
   const lines=[
     `풋볼컬러스 · ${date} 전사 운영 회의`,
@@ -76,15 +86,15 @@ export function briefing(plan,company,withTitles=false){
     ...meetings.map(r=>`- ${r.time||'시간 미정'}${r.conflict?' (동시 시작)':''}`),
     '부서별 진행 상황',
     ...groups.flatMap(({unit,open,late},i)=>[
-      `${unit.name} / ${unit.staff[0].name} 총괄 · 진행 ${open.length}건 · 지연 ${late}건`,
+      `${unit.name} / ${(unit.supervisor||unit.staff[0]).name} 총괄 · 진행 ${open.length}건 · 지연 ${late}건`,
       ...open.map((r,j)=>`- ${withTitles?r.title:'업무 '+(i+1)+'-'+(j+1)} · ${r.date} · ${r.priority||'P1'} · ${taskStaff(unit,r,0).group+' · '}${taskStep(unit,r)}`)
     ]),
     `대표 확인 대기 ${decisions.length}건 / 후속 연락 필요 ${follow.length}건`,
-    ...decisions.map((r,i)=>`- ${withTitles?r.title:'결정 '+(i+1)} · ${r.date} · ${company.units[r.team].name}`),
+    ...decisions.map((r,i)=>`- ${withTitles?r.title:'결정 '+(i+1)} · ${r.date} · ${groups[r.team].unit.name}`),
     '1. 우선 처리할 일과 순서를 정한 근거를 세 건 이내로 제안하세요.',
     '2. 업무량보다 전문 분야를 우선하고 한 업무에 한 명의 실행 담당자를 정하세요. 담당자, 검토자, 다음 행동과 기한을 제안하세요.',
-    ...company.units.map(u => u.name+' — '+u.staff.map(p=>p.name+'('+p.specialty+')').join(', ')),
-    ...company.governance.filter(g=>['구단 도입','콘텐츠 공개','경기 기록 정정','웹과 제품'].includes(g.title)).flatMap(g=>g.items),
+    ...groups.map(({unit:u}) => u.name+' — '+u.staff.map(p=>p.name+'('+p.specialty+')').join(', ')),
+    ...company.governance.filter(g=>['경영관리','구단 도입','콘텐츠 공개','경기 기록 정정','웹과 제품'].includes(g.title)).flatMap(g=>g.items),
     '3. 대표가 직접 결정할 계약, 예산, 공개, 출시 등과 추가 확인 사항은 분리하세요. 일반 업무에 중복 결재를 추가하지 마세요.',
     '등록 정보만 근거로 쓰고, 실행하지 않은 일은 제안으로 표시하세요. 외부 발송과 비용 집행은 금지합니다.'
   ];

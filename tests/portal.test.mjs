@@ -8,9 +8,9 @@ function memoryStorage(){
  const map=new Map();
  return {getItem:k=>map.get(k)??null, setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
 }
-import {dailyPlan,briefing,taskStaff,taskStep,roleInstructions,taskRoute,intakeIndex} from '../assets/operations.mjs';
+import {assignmentUnits,dailyPlan,briefing,taskStaff,taskStep,roleInstructions,taskRoute,intakeIndex} from '../assets/operations.mjs';
 test("existing department and staff keys stay stable and each role has a reviewer",async()=>{
- const {units,options,ceo,executive,portfolio}=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
+ const {units,options,ceo,executive,portfolio,directReport}=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
  const original=[['박서윤','서진우','최유나','김태훈'],['엘레나 로시','마테오','이소은','장현준'],
   ['윤성호','윤태성','정하린','루카 모레티'],['한도윤','강현우','이도현','강민지','정유진','김태오']];
  assert.deepEqual(units.map(u=>u.staff.length),[5,5,5,8]);
@@ -37,8 +37,33 @@ test("existing department and staff keys stay stable and each role has a reviewe
  const tech=units[3];
  assert.equal(tech.webTeam.name,'웹개발·운영팀');
  assert.deepEqual(tech.staff.filter(p=>p.webRole).map(p=>p.name),['정유진','김태오','박준혁']);
- assert.deepEqual(new Set(options.owners),new Set([ceo,executive.name,...units.flatMap(u=>u.staff.map(p=>p.name))]));
- assert.equal(options.owners.length,25);
+ assert.deepEqual(new Set(options.owners),new Set([ceo,executive.name,directReport.name,...units.flatMap(u=>u.staff.map(p=>p.name))]));
+ assert.equal(options.owners.length,26);
+ assert.equal(units[0].staff[3].title,'사업운영 담당');
+});
+test('the COO reviews direct reports without adding a department or a second approval',async()=>{
+ const company=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
+ const direct=assignmentUnits(company)[4],p=company.directReport;
+ assert.equal(company.units.length,4);
+ assert.deepEqual([p.name,p.model,p.gender,p.age,p.rank],['정수빈','GPT','여',29,'대리']);
+ assert.equal(intakeIndex(direct),0);
+ assert.equal(p.reviewer,company.executive.name);
+ assert.match(roleInstructions(direct,p),/운영부사장 직속 경영관리 담당 정수빈 대리/);
+ const today='2026-12-13',store=createStore(memoryStorage());
+ const tasks=[0,1,3].map(stage=>({title:'내부 보고',date:today,id:'finance-'+stage,stage,team:4,worker:0,flow:'specialist',log:[],replies:[],amount:0}));
+ assert.equal(taskStaff(direct,tasks[0]),p);
+ assert.equal(taskStaff(direct,tasks[1]).name,'한지훈');
+ assert.deepEqual(taskRoute(direct,tasks[0]),[0,1,3,4]);
+ assert.deepEqual(taskRoute(direct,{...tasks[0],delegated:true}),[0,1,4]);
+ store.workspace({tasks});const data=store.exportAll();store.clear();store.restoreAll(data);
+ assert.deepEqual(store.list('tasks'),tasks);
+ const plan=dailyPlan(store.state,company,today);
+ assert.equal(plan.groups.length,4);
+ assert.equal(plan.direct.open.length,2);
+ assert.deepEqual(plan.direct.loads,[1]);
+ assert.equal(plan.decisions.length,1);
+ assert.match(briefing(plan,company),/운영부사장 직속/);
+ assert(!briefing(plan,company).includes('내부 보고'));
 });
 test("legacy records are preserved and new modules round-trip",()=>{
  const storage=memoryStorage(),s=createStore(storage);

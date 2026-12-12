@@ -119,7 +119,20 @@ summary{cursor:pointer;font-weight:680}#panel .small{font-size:13px}.pre{white-s
 .org-intro button,.org-block .section-head button{background:none;border:none;color:var(--blue);font-weight:650;padding:0}
 .org-page .section-head a,.org-page .section-head button{display:inline-flex;align-items:center;min-height:40px}
 .org-page :is(.section-head a,.section-head button,.org-intro button):hover{text-decoration:underline;text-underline-offset:4px}
-.org{text-align:center}
+.org{text-align:center;container-type:inline-size}
+.executive-row{position:relative;margin-top:19px}
+.executive-row .chief{margin:0 auto}
+.direct-report{position:absolute;left:calc(50% + 236px);width:min(272px,50% - 236px);top:50%;transform:translateY(-50%)}
+.direct-report:before{content:"";position:absolute;right:100%;top:50%;width:36px;border-top:1px solid #a2a9b8}
+.direct-report h3{position:absolute;bottom:100%;left:0;color:#475775;margin:0 0 6px;font-size:13px;font-weight:650}
+.direct-report .person{width:100%}
+@container (max-width:970px){
+ .executive-row{width:min(100%,400px);margin-inline:auto;padding-bottom:16px}
+ .direct-report{position:relative;left:auto;top:auto;width:calc(100% - 32px);margin:16px 0 0 auto;transform:none;text-align:left}
+ .direct-report h3{position:static}
+ .direct-report:before{top:calc(50% + 12px);width:18px}
+ .direct-report:after{content:"";position:absolute;left:-18px;right:calc(50% + 16px);top:-16px;bottom:-16px;border:solid #a2a9b8;border-width:0 0 1px 1px;border-bottom-left-radius:8px;pointer-events:none}
+}
 .org>b{background:var(--ink);display:inline-grid;color:white;border-radius:10px;padding:11px 40px;font-size:21px}
 .org>b span{font-size:14px;font-weight:500}
 .tree{--branch:24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--branch) 16px;position:relative;padding-top:36px}
@@ -282,6 +295,13 @@ aside h2,.local{display:none}.canvas{padding:22px 4vw 72px}.lane{min-height:160p
 .split-ops,.dispatch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:40px}
 .split-ops section,.dispatch section{margin:0;min-width:0}
 .split-ops a,.section-head>a{font-size:14px;font-weight:650;color:var(--blue);text-decoration:none}
+.direct-delegate{display:grid;grid-template-columns:1fr minmax(320px,48%);align-items:center;gap:12px;margin:0 0 16px;padding:16px 22px;border:1px solid #c8d4ef;border-radius:12px;background:#f0f4ff}
+.direct-delegate h3{font-size:17px;margin:0}
+.direct-delegate p{font-size:14px;color:var(--text-2);margin:4px 0 0}
+.direct-delegate details{grid-column:1/-1}
+.direct-delegate summary{font-size:14px;color:var(--text-2)}
+.direct-delegate button[data-do=delegate]{background:var(--surface)}
+@media(max-width:740px){.direct-delegate{grid-template-columns:minmax(0,1fr);padding:16px}}
 .split-ops .section-head,.dispatch-title{min-height:40px}
 .split-ops .section-head a,.dispatch-title a{display:inline-flex;align-items:center;min-height:40px}
 .split-ops .empty{margin:0;padding:10px 0}
@@ -296,11 +316,11 @@ aside h2,.local{display:none}.canvas{padding:22px 4vw 72px}.lane{min-height:160p
 .dispatch-count{margin:9px 0 14px;color:var(--text-2);font-size:15px;column-gap:5px}
 .dispatch-count span{margin-left:12px}
 .dispatch-actions{display:grid;gap:7px}
-.dispatch button[data-do=delegate]{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;text-align:left;font-size:14px;padding:8px 12px;word-break:keep-all}
-.dispatch button[data-do=delegate] span{font-size:13px;color:var(--text-2);font-weight:450}
-.dispatch button[data-do=delegate] small{font-size:13px;margin:0;color:var(--blue)}
-.dispatch button[data-do=delegate]:hover{background:#f2f6ff;border-color:#849bd3}
-.dispatch button[data-do=delegate],.split-ops button[data-do=meeting]{min-height:42px}
+:is(.dispatch,.direct-delegate) button[data-do=delegate]{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;text-align:left;font-size:14px;padding:8px 12px;word-break:keep-all}
+:is(.dispatch,.direct-delegate) button[data-do=delegate] span{font-size:13px;color:var(--text-2);font-weight:450}
+:is(.dispatch,.direct-delegate) button[data-do=delegate] small{font-size:13px;margin:0;color:var(--blue)}
+:is(.dispatch,.direct-delegate) button[data-do=delegate]:hover{background:#f2f6ff;border-color:#849bd3}
+:is(.dispatch,.direct-delegate) button[data-do=delegate],.split-ops button[data-do=meeting]{min-height:42px}
 .dispatch h3{font-size:18px}
 .dispatch-top h3:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#f97013;margin-right:8px}
 .dispatch section:nth-child(2) h3:before{background:#90bf00}
@@ -319,8 +339,8 @@ aside h2,.local{display:none}.canvas{padding:22px 4vw 72px}.lane{min-height:160p
  .split-ops,.dispatch{gap:12px;margin-bottom:32px}
  .dispatch section{padding:16px}
  .web-delegate{gap:7px;padding:16px}
- .dispatch button[data-do=delegate]{gap:7px;padding:8px}
- .dispatch button[data-do=delegate],.split-ops button[data-do=meeting]{min-height:44px}
+ :is(.dispatch,.direct-delegate) button[data-do=delegate]{gap:7px;padding:8px}
+ :is(.dispatch,.direct-delegate) button[data-do=delegate],.split-ops button[data-do=meeting]{min-height:44px}
  :is(.split-ops,.dispatch,.ops-follow) .line{display:grid;grid-template-columns:1fr auto;gap:5px 12px;text-align:left}
  :is(.split-ops,.dispatch,.ops-follow) .line b{grid-row:2;grid-column:1/-1}
  :is(.split-ops,.dispatch,.ops-follow) .line span:last-child{text-align:right}

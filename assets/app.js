@@ -18,11 +18,11 @@ import {
   toMarkdown,
   weekRange,
 } from "./core.mjs";
-import { createStore } from "./store.mjs";
+import { createStore, STORAGE_KEY } from "./store.mjs?v=direct1";
 
 import { homepage, toolList } from "./home.mjs?v=accordion1";
 import { vault } from "./vault.mjs";
-import { STORAGE_KEY } from "./store.mjs";
+
 import { idIssuers, normalizeLedger } from "./core.mjs";
 const KIND_LABELS = { schedules: "일정", ledger: "재정장부" };
 const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
@@ -36,7 +36,7 @@ const ui = {
   ledger: { month: today.slice(0, 7), type: "all", q: "" },
   importer: { kind: "schedules", preview: null },
 };
-let company = null;
+let company = null, workUnits = [];
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const main = $("#main");
@@ -685,7 +685,7 @@ document.addEventListener("input", (ev) => {
 
 /* ── 라우팅과 렌더 ──────────────────────────────────────── */
 
-import { dailyPlan, briefing, taskStaff, taskStep, roleInstructions, taskRoute, workerIndex, intakeIndex } from "./operations.mjs?v=orgstructure3";
+import { assignmentUnits, dailyPlan, briefing, taskStaff, taskStep, roleInstructions, taskRoute, workerIndex, intakeIndex } from "./operations.mjs?v=direct1";
 const modules=[
  ["dashboard","대시보드","오늘 할 일","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
  ["tasks","업무 보드","일 나누기","M3 4h18v16H3zM8 4v16m6-16v16"],
@@ -706,7 +706,7 @@ const helpers={
  docs:'팀에서 돈을 쓰거나 중요한 글을 올리기 전에 대표에게 먼저 물어봐요. 허락을 받아도 돈이 저절로 나가지는 않아요.',
  ledger:'노션 전표를 눌러 자세히 살펴보세요. 수익과 비용은 확인이 끝난 전표만 더해요.',
  deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
- org:'한지훈 부사장이 네 부서의 일을 조율해요. 이름표를 누르면 맡은 일과 다음에 도와줄 사람을 볼 수 있어요.',
+ org:'한지훈 부사장이 네 부서의 일을 조율해요. 회사 돈과 예산은 부사장 직속 정수빈 대리가 정리해요. 이름표를 누르면 맡은 일과 다음에 도와줄 사람을 볼 수 있어요.',
  tools:'업무별로 어떤 도구를 쓰는지 살펴보세요. 사업 이름 옆에서 그 일을 맡을 팀을 찾을 수 있어요.',
  manual:'처음이라면 첫 단원부터 읽고 퀴즈를 풀어 보세요. 모르는 말은 검색하거나 A–Z에서 영문 첫 글자로 찾을 수 있어요.',
  data:'백업에는 브라우저 기록만 들어가요. 노션 기록은 따로 보관돼요. 다른 기기로 옮기려면 파일로 저장해 두세요. 비밀번호를 정하면 남이 내 기록을 읽기 어려워져요.'
@@ -743,9 +743,9 @@ const panel=$('#panel');
 const icon=d=>`<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const operate=(action,name,attr='',primary=false)=>`<button type="button" data-do="${action}" ${attr} class="${primary?'primary':''}">${name}</button>`;
 const fresh=k=>operate('new','+ '+newNames[k][+ui.easy],`data-k="${k}"`,true);
-const staffFor=(r,step=r.stage)=>taskStaff(company.units[r.team],r,step);
-const stepFor=(r,step=r.stage)=>taskStep(company.units[r.team],r,step);
-const routeFor=r=>taskRoute(company.units[r.team],r);
+const staffFor=(r,step=r.stage)=>taskStaff(workUnits[r.team],r,step);
+const stepFor=(r,step=r.stage)=>taskStep(workUnits[r.team],r,step);
+const routeFor=r=>taskRoute(workUnits[r.team],r);
 const facts=(r,k)=>k==='tasks'?r.stage<3?staffFor(r).name:r.stage===3?'이중협':'완료':k==='docs'?r.type:r.contact;
 function openPanel(title,body,submit){
  panel.onclick=null;panel.innerHTML=`<form><div class="section-head"><h2 id="panel-title">${esc(title)}</h2>${operate('close','×','aria-label="닫기"')}</div>${body}<p class="form-error" role="alert"></p>${submit?'<button class="primary">저장</button>':''}</form>`;
@@ -764,7 +764,7 @@ function recordButton(k,r){
 }
 function board(k){
  let items=store.list(k).filter(x=>(!ui.project||ui.project===projectName(x.project))&&(!ui.team||String(x.team)===ui.team)).sort((a,b)=>a.date.localeCompare(b.date));
- return `<div class="flex bar"><div class="filters">${pick('project',[...new Set([...company.options.projects,...store.list(k).map(x=>projectName(x.project)).filter(Boolean)])],'모든 사업')}${pick('team',company.units.map(x=>x.name),'모든 부서')}</div>${fresh(k)}</div>
+ return `<div class="flex bar"><div class="filters">${pick('project',[...new Set([...company.options.projects,...store.list(k).map(x=>projectName(x.project)).filter(Boolean)])],'모든 사업')}${pick('team',workUnits.map(x=>x.name),'모든 부서')}</div>${fresh(k)}</div>
  <p class="note">${ui.easy?({tasks:"일을 누르고 AI에게 보낼 말을 복사해요. 답을 받아 적으면 다음 사람에게 넘길 수 있어요.",docs:"글을 다 쓰고 허락을 요청하세요. 결정은 대표가 직접 기록해요.",deals:"다음에 먼저 연락할 팀부터 보여요. 아직 받지 않은 돈은 장부에 적지 않아요."})[k]:({tasks:'각 업무를 열어 AI별 요청문을 복사하고 받은 결과를 저장합니다. AI에 자동 전송되지 않습니다.',deals:'다음 연락일 순으로 정렬합니다. 예상 금액은 매출과 별도입니다.',docs:'대표가 직접 결정을 기록합니다. 승인된 지출은 지급 후 장부에 한 번만 반영하세요.'})[k]}</p>
  <div class="board kind-${k}">${stages[k].map((s,i)=>{
  const rows=items.filter(x=>x.stage===i);
@@ -793,14 +793,14 @@ function cooCard(){
 function operations(){
  const p=company.executive;
  const plan=dailyPlan(store.state,company,today);
- const {groups,decisions,follow,meetings,overdue}=plan;
+ const {groups,direct,decisions,follow,meetings,overdue}=plan;
  const notice=alt('포털에 등록한 기록만 집계합니다. 24시간 자동 감시나 외부 캘린더 동기화, AI 자동 실행 기능은 없습니다.','여기 적은 일만 볼 수 있어요. 화면을 닫으면 혼자 일하지 않아요.');
  const queue=(r,k,who)=>`<button class="line" data-do="detail" data-k="${k}" data-id="${esc(r.id)}"><span>${esc(who)}</span><b>${esc(r.title)}</b><span class="${r.date<today?'late':''}">${esc(r.date)}</span></button>`;
  return `<div class="chief-panel">
    <div><a href="${link('org')}">← ${label('org')}</a>
    <h2>${p.name} 운영부사장</h2><p>Claude · ${p.gender} · ${p.age}세 · 가상 인물</p></div>
    <div><b>${alt(p.title,'대표와 네 부서 사이에서 일해요.')}</b>
-   <p>${alt('대표가 정한 목표에 따라 네 부서의 업무 순서와 마감을 조율합니다. 계약, 지출 승인, 외부 발표, 제품 출시는 이중협 대표가 결정합니다.','경기 날 약속이 겹치면 시간을 다시 살펴요. 기사 준비는 유스본부에, 팀 찾기 화면 수정은 웹개발·운영팀에 맡겨요. 중요한 결정은 대표가 해요.')}</p>
+   <p>${alt('대표가 정한 목표에 따라 네 부서의 업무를 조율하고 직속 정수빈 대리의 예산·손익 보고를 검토합니다. 계약, 지출 승인, 외부 발표, 제품 출시는 이중협 대표가 결정합니다.','정수빈 대리가 정리한 회사 돈의 흐름을 살펴요. 기사 준비는 유스본부에, 팀 찾기 화면 수정은 웹개발·운영팀에 맡겨요. 중요한 결정은 대표가 해요.')}</p>
    ${operate('brief',alt('Claude 운영 요청문 만들기','한지훈에게 부탁할 말 보기'))}</div>
  </div>
  <p class="note">${notice}</p>
@@ -810,8 +810,14 @@ function operations(){
  </section>
  <section class="focus"><div class="section-head"><h2>${alt('대표 결정 대기','대표가 봐야 할 일')} <small>${decisions.length}건</small></h2><a href="${link('docs')}">${label('docs')} ↗</a></div>
  ${decisions.map(r=>queue(r,r.kind,stateName(r.kind,r.stage))).join('')||empty(alt('결재 대기 문서와 대표 확인 단계의 업무가 없습니다.','허락을 기다리는 일이 없어요.'))}</section></div>
- <div class="section-head dispatch-title"><h2>${alt('부서별 업무 배분','어느 팀에 맡길까요?')} <small class="${overdue?'late':''}">${alt('기한 초과','늦은 일')} ${overdue}건</small></h2><a href="${link('tasks')}">${label('tasks')} ↗</a></div>
+ <div class="section-head dispatch-title"><h2>${alt('담당자별 업무 배분','누구에게 맡길까요?')} <small class="${overdue?'late':''}">${alt('기한 초과','늦은 일')} ${overdue}건</small></h2><a href="${link('tasks')}">${label('tasks')} ↗</a></div>
  <p class="note">${alt('업무에 맞는 담당자를 눌러 배정하세요. 건수는 지금 그 사람이 실행하거나 검토할 업무입니다.','잘하는 일을 보고 한 사람을 골라요. 이름 옆 숫자는 지금 맡은 일이에요.')}</p>
+ <section class="direct-delegate">
+   <div><h3>${esc(direct.unit.name)}</h3>
+   <p>${esc(p.name)} 검토 ${direct.open.length-direct.loads[0]}건 · <span class="${direct.late?'late':''}">기한 초과 ${direct.late}건</span></p></div>
+   ${assignmentButton(direct.unit.staff[0],direct.loads[0],direct.team,0)}
+   ${direct.open.length?`<details name="unit-work"><summary>${alt('직속 업무 확인·수정','맡은 일 보기')}</summary>${direct.open.map(r=>queue(r,'tasks',facts(r,'tasks'))).join('')}</details>`:''}
+ </section>
  <div class="dispatch">${groups.map(({unit,open,loads,late},i)=>`<section>
  <div class="dispatch-top"><h3>${esc(unit.name)}</h3><span>${esc(unit.staff[0].name)} 총괄</span></div>
  <p class="dispatch-count">${alt('진행','하는 일')} <b>${open.length}건</b><span class="${late?'late':''}">${alt('기한 초과','늦은 일')} <b>${late}건</b></span></p>
@@ -867,7 +873,7 @@ function toolsView(){
 function personCard(p,t,i){
  const info=[p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
  return `<button type="button" aria-haspopup="dialog" data-do="person" data-team="${t}" data-i="${i}" data-model="${esc(p.model)}" class="person p${i}">
-   <b>${esc(p.name)}</b><small>${esc(p.model)}</small><span>${esc(p.title)}</span><span>${esc(info)}</span>
+   <b>${esc(p.name)}</b><small>${esc(p.model)}</small><span>${esc([p.title,p.rank].filter(Boolean).join(' · '))}</span><span>${esc(info)}</span>
  </button>`;
 }
 function unitChart(unit,t){
@@ -887,7 +893,7 @@ function webGroup(unit,t){
  </div>`;
 }
 function org(){
- const total=company.units.reduce((n,u)=>n+u.staff.length,1);
+ const total=workUnits.reduce((n,u)=>n+u.staff.length,1);
  const jump=(id,text)=>operate('org-jump',text,`data-target="${id}"`);
  return `<div class="org-page">
  <div class="org-overview">
@@ -898,7 +904,14 @@ function org(){
        ${ui.easy?'':jump('org-rules','운영 원칙 ↓')}
      </nav>
    </div>
-   <div class="org"><b>${esc(company.ceo)} <span>대표이사 · 최종 결정</span></b>${cooCard()}
+   <div class="org"><b>${esc(company.ceo)} <span>대표이사 · 최종 결정</span></b>
+     <div class="executive-row">
+       ${cooCard()}
+       <div class="direct-report" role="group" aria-label="운영부사장 직속">
+         <h3>운영부사장 직속</h3>
+         ${personCard(company.directReport,company.units.length,0)}
+       </div>
+     </div>
      <div class="tree">
        ${company.units.map(unitChart).join('')}
        ${company.units.map(webGroup).join('')}
@@ -935,13 +948,13 @@ function editRow(k,old={},preset={}){
  const task=k==='tasks',deal=k==='deals',doc=k==='docs';
  const project=company.options.projects.includes(ui.project)?ui.project:company.options.projects[0];
  const r={date:today,team:ui.team!==''?Number(ui.team):deal?0:company.portfolio.find(p=>p.name===project)?.team??0,project,stage:0,log:[],replies:[],amount:0,...old,...preset};
- const intake=(t,name)=>intakeIndex(company.units[t],company.portfolio.find(p=>p.name===name&&p.team===t));
+ const intake=(t,name)=>intakeIndex(workUnits[t],company.portfolio.find(p=>p.name===name&&p.team===t));
  if(task){
    if(!old.id)r.flow='specialist';
-   r.worker=r.worker==null&&!old.id?intake(r.team,r.project):workerIndex(company.units[r.team],r.worker);
+   r.worker=r.worker==null&&!old.id?intake(r.team,r.project):workerIndex(workUnits[r.team],r.worker);
  }
  const workers=(t,worker)=>{
-   const unit=company.units[t];
+   const unit=workUnits[t];
    const names=unit.staff.map(p=>p.name+' · '+p.specialty+' · '+p.model);
    return selectField('worker',alt('실행 담당','누가 맡을까요?'),names,worker,true);
  };
@@ -953,7 +966,7 @@ function editRow(k,old={},preset={}){
    return {team,worker,flow,delegated:flow==='specialist'&&delegated};
  };
  const fields=`${input("title",deal?alt("구단 · 거래처","어떤 팀인가요?"):doc?alt("문서 제목","무엇을 허락받을까요?"):alt("업무명","어떤 일을 할까요?"),r.title,'required maxlength="120"')}
- <div class="form-grid">${selectField('project',alt('사업','어느 일인가요?'),[...new Set([...company.options.projects,r.project])],r.project)}${selectField('team',alt('주관 부서','어느 팀이 맡나요?'),company.units.map(u=>u.name),r.team,true)}</div>
+ <div class="form-grid">${selectField('project',alt('사업','어느 일인가요?'),[...new Set([...company.options.projects,r.project])],r.project)}${selectField('team',alt('주관 부서','어느 팀이 맡나요?'),workUnits.map(u=>u.name),r.team,true)}</div>
  ${task?`<div id="workers">${workers(r.team,r.worker)}</div>
  ${r.flow==='specialist'&&r.stage===0?selectField('routeMode',alt('완료 경로','누구까지 확인할까요?'),['대표 확인 (기본)','검토 후 완료 · 사전 위임된 내부 업무만'],r.delegated?1:0,true):''}
  <div class="route-preview" role="status"></div>
@@ -979,7 +992,7 @@ function editRow(k,old={},preset={}){
      row.stage=0;row.replies=[];
    }
    if(doc&&r.stage===3)row.stage=0;
-   putRow(k,row,(old.id?'수정':task&&ui.route==='operations'?'전사 운영실 배정 · '+company.units[row.team].staff[row.worker].name:'등록')+' · '+(task?stepFor(row):stateName(k,row.stage)));
+   putRow(k,row,(old.id?'수정':task&&ui.route==='operations'?'전사 운영실 배정 · '+workUnits[row.team].staff[row.worker].name:'등록')+' · '+(task?stepFor(row):stateName(k,row.stage)));
  });
  const teamSelect=$('[name=team]',panel),projectSelect=$('[name=project]',panel);
  let assigned=preset.worker!=null||ui.team!=='';
@@ -1011,10 +1024,11 @@ function editRow(k,old={},preset={}){
  };
 }
 function promptFor(r,step){
- const unit=company.units[r.team],p=staffFor(r,step),owner=staffFor(r,0);
+ const unit=workUnits[r.team],p=staffFor(r,step),owner=staffFor(r,0);
  const biz=company.portfolio.find(b=>b.name===projectName(r.project));
  const route=routeFor(r),next=route[route.indexOf(step)+1];
- return [`[풋볼컬러스 / ${unit.name} / ${p.group}] ${p.name} · ${p.model} ${p.title}`,
+ const scope=p===unit.supervisor?p.group:unit.name+' / '+p.group;
+ return [`[풋볼컬러스 / ${scope}] ${p.name}${p.rank?' '+p.rank:''} · ${p.model} ${p.title}`,
    '업무 '+r.title,'프로젝트 '+projectName(r.project)+' / 기한 '+r.date+' / '+(r.priority||'P1'),
    biz&&'사업 역할 '+biz.work,biz&&'사용 도구 '+biz.tools.join(', '),
    '담당 범위 '+p.roles,'실행 담당 '+owner.name+' / 결과물 '+owner.deliverable,
@@ -1032,7 +1046,7 @@ function promptFor(r,step){
 function relatedWork(r){
  const owner=staffFor(r,0);
  const linked=store.list('tasks').filter(x=>x.id===r.parentId||x.parentId===r.id);
- const choices=company.units.map((u,t)=>`<optgroup label="${esc(u.name)}">${u.staff.map((p,i)=>p===owner?'':`<option value="${t}/${i}">${esc(p.name)} · ${esc(p.specialty)}</option>`).join('')}</optgroup>`).join('');
+ const choices=workUnits.map((u,t)=>`<optgroup label="${esc(u.name)}">${u.staff.map((p,i)=>p===owner?'':`<option value="${t}/${i}">${esc(p.name)} · ${esc(p.specialty)}</option>`).join('')}</optgroup>`).join('');
  return `<details class="handoff" name="record-section">
   <summary>협업·후속 업무${linked.length?' · 연결 '+linked.length+'건':''}</summary>
   ${linked.map(x=>operate('detail',(x.id===r.parentId?'원 업무':'후속')+' · '+esc(x.title)+' · '+esc(facts(x,'tasks')),`data-k="tasks" data-id="${esc(x.id)}"`)).join('')}
@@ -1048,7 +1062,7 @@ function dealOwner(stage){
 function detail(k,r){
  const task=k==='tasks',deal=k==='deals',doc=k==='docs',s=r.stage;
  const canEdit=(!doc||s===0||s===3)&&(!task||s<4);
- const line=`<p class="note">${esc(projectName(r.project))} · ${company.units[r.team].name} · ${task?esc(staffFor(r,0).group)+' · ':''}${task?stepFor(r):stateName(k,s)}<br>${deal?'다음 연락':'기한'} ${esc(r.date)}　${task?esc(r.priority):formatWon(r.amount)} ${doc?esc(r.type):esc(r.contact)}</p><p class="pre">${esc(r.notes)}</p>`;
+ const line=`<p class="note">${esc(projectName(r.project))} · ${workUnits[r.team].name} · ${task?esc(staffFor(r,0).group)+' · ':''}${task?stepFor(r):stateName(k,s)}<br>${deal?'다음 연락':'기한'} ${esc(r.date)}　${task?esc(r.priority):formatWon(r.amount)} ${doc?esc(r.type):esc(r.contact)}</p><p class="pre">${esc(r.notes)}</p>`;
  let content='';
  if(task){
    const route=routeFor(r),next=route[route.indexOf(s)+1];
@@ -1157,7 +1171,7 @@ async function lock(){
  store=null;wipe();render();
 }
 function startAssignment(team,worker){
- const p=company.units[team].staff[worker];
+ const p=workUnits[team].staff[worker];
  const business=company.portfolio.find(b=>b.team===team&&b.intake===p.name)||company.portfolio.find(b=>b.team===team);
  return editRow('tasks',{}, {team,worker,project:p.webRole?'전사공통':business?.name||'전사공통'});
 }
@@ -1185,10 +1199,10 @@ document.addEventListener('click',async e=>{
  if(a==='new')return ['schedules','ledger'].includes(k)?actions.add({dataset:{kind:k}}):editRow(k);
  if(a==='detail')return detail(k,store.list(k).find(x=>x.id===id));
  if(a==='person'){
-   const u=company.units[team],p=u.staff[i];
+   const u=workUnits[team],p=u.staff[i];
    const txt=roleInstructions(u,p);
    const dept=[u.name,p.group].join(' / ');
-   const info=[p.title,p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
+   const info=[p.title,p.rank,p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
    openPanel(p.name+' · '+p.model,`<div class="org-profile">
      <p>${esc(dept)}</p><p>${esc(info)}</p>
      <dl><dt>담당 업무</dt><dd>${esc(p.roles)}</dd>
@@ -1339,9 +1353,10 @@ $('#tabs').onkeydown=e=>{
 
 async function start() {
   try {
-    const res = await fetch('data/company.json?v=orgstructure3');
+    const res = await fetch('data/company.json?v=direct1');
     if (!res.ok) throw new Error(String(res.status));
     company = await res.json();
+    workUnits = assignmentUnits(company);
     company.options.projects = [...company.portfolio.map(p=>p.name),'전사공통'];
   } catch {
     main.innerHTML = `<p class="empty">회사 정보를 불러오지 못했습니다. 파일을 직접 열지 말고 <code>npm run dev</code>로 실행하세요.</p>`;
