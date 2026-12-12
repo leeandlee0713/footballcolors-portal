@@ -5,25 +5,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#0b0d10" />
-    <title>풋볼컬러스 경영 포털</title>
+    <meta name="theme-color" content="#fbfaf6" />
+    <title>Football Colors — 풋볼컬러스</title>
     <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
     <link rel="apple-touch-icon" href="assets/icon.svg" />
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/site.css" />
+    <meta name="description" content="풋볼컬러스는 유소년 축구 현장을 취재하고, 팀과 경기 데이터를 정리하고, 지도자를 위한 분석 도구를 만듭니다.">
+    <link rel="preload" href="assets/kick.webp" as="image" />
+    <link rel="stylesheet" href="assets/portal.css" />
     <script type="module" src="assets/app.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#main">본문으로 이동</a>
-    <header class="site-header">
-      <div class="wrap header-row">
-        <p class="wordmark"><img src="assets/icon.svg" alt="" width="28" height="28" />FOOTBALL COLORS<span>.</span></p>
-        <nav id="tabs" class="tabs" aria-label="화면 선택"></nav>
-      </div>
+    <a class="skip-link" href="#main" onclick="document.getElementById('main').focus();return false">본문으로 이동</a>
+    <header class="mast">
+      <a href="#/company" class="brand" aria-label="풋볼컬러스 홈"><img src="assets/icon.svg" width="44" height="42" alt="">Football Colors</a>
+      <nav id="tabs" aria-label="세 가지 화면">
+        <a href="#/company">공식 홈페이지</a><a href="#/dashboard">회사 내부</a><a href="#/easy">쉬운 설명</a><i></i>
+      </nav>
+      <div id="endcap"></div>
     </header>
-    <main id="main" class="wrap" tabindex="-1">
+    <main id="main" tabindex="-1">
       <p class="empty">불러오는 중입니다.</p>
     </main>
+    <dialog id="panel" aria-labelledby="panel-title"></dialog>
     <dialog id="form-dialog"></dialog>
     <dialog id="import-dialog" class="wide"></dialog>
     <p id="toast" role="status" aria-live="polite" hidden></p>

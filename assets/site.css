@@ -11,17 +11,6 @@ code { font-size: 0.9em; color: var(--text-2); }
 .skip-link { position: absolute; left: -999px; }
 .skip-link:focus { left: 8px; top: 8px; background: var(--surface); padding: 8px; z-index: 20; }
 
-/* 헤더와 탭 */
-.site-header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
-.header-row { display: flex; align-items: center; gap: 24px; min-height: var(--header-h); }
-.wordmark { display: flex; align-items: center; gap: 8px; font: 700 15px var(--font-num); letter-spacing: 0.04em; white-space: nowrap; }
-.wordmark img { display: block; border-radius: 6px; }
-.wordmark span { color: var(--accent); }
-.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.tabs a { padding: 16px 12px; color: var(--text-2); text-decoration: none; white-space: nowrap; font-size: 15px; border-bottom: 2px solid transparent; }
-.tabs a:hover { color: var(--text); }
-.tabs a[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); }
-
 /* 본문 */
 main { padding-top: 28px; padding-bottom: 80px; }
 main:focus { outline: none; }
@@ -125,16 +114,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; max-width: 760px; }
 .facts dt { color: var(--text-2); font-size: 14px; }
 .facts dd { margin: 0; }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--gap); }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: grid; gap: 6px; align-content: start; font-size: 14px; color: var(--text-2); }
-.card h3 { color: var(--text); }
-.card-role { color: var(--text-3); font-size: 13px; }
-.card ul { display: grid; gap: 4px; margin-top: 6px; }
-.card summary { cursor: pointer; color: var(--text-2); }
-.grade, .org-no { font: 700 13px var(--font-num); color: var(--text-3); }
-.grade-S { color: var(--accent); }
-.grade-A { color: var(--accent-2); }
-
 /* 대화상자 */
 dialog { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 20px; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
 dialog.wide { width: min(760px, calc(100vw - 24px)); }
@@ -166,7 +145,4 @@ dialog form { display: grid; gap: 12px; }
   .facts { grid-template-columns: 1fr; gap: 2px; }
   .facts dd { margin-bottom: 10px; }
   .sched-when { min-width: 0; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .meter-fill { transition: width 0.2s; }
 }

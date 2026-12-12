@@ -19,18 +19,16 @@ import {
 } from "./core.mjs";
 import { createStore } from "./store.mjs";
 
-const ROUTES = [
-  { id: "dashboard", label: "대시보드" },
-  { id: "schedule", label: "일정" },
-  { id: "ledger", label: "재정장부" },
-  { id: "company", label: "회사·운영체계" },
-  { id: "data", label: "데이터" },
-];
+import { homepage } from "./home.mjs";
+import { vault } from "./vault.mjs";
+import { STORAGE_KEY } from "./store.mjs";
+import { idIssuers, normalizeLedger } from "./core.mjs";
 const KIND_LABELS = { schedules: "일정", ledger: "재정장부" };
 const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
 
-const store = createStore(window.localStorage);
-const today = isoDate(new Date());
+const safe = vault(window.localStorage,()=>toast("암호화 저장 실패. 보관 메뉴에서 별도로 백업하세요."));
+let store=safe.locked?null:createStore(safe);
+let today = new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"});
 const ui = {
   route: "dashboard",
   schedule: { status: "all", month: today.slice(0, 7) },
@@ -120,6 +118,7 @@ function scheduleRow(s, { actions = true } = {}) {
 }
 
 function toolbarButtons(kind) {
+  if(ui.easy)return fresh(kind);
   return `<div class="toolbar-actions">
     <button type="button" class="primary" data-action="add" data-kind="${kind}">추가</button>
     <button type="button" data-action="open-import" data-kind="${kind}">붙여넣어 가져오기</button>
@@ -139,17 +138,7 @@ function viewDashboard() {
   const weekItems = inRange(schedules, week.start, week.end);
   const share = timeShare(weekItems, company.timeTargets);
   const target = company.northStar.target;
-  const isEmpty = !schedules.length && !ledger.length;
-
-  return `
-  ${
-    isEmpty
-      ? `<section class="notice"><p>아직 입력한 데이터가 없습니다. 일정과 재정장부는 이 브라우저에만 저장됩니다.</p>
-        <div class="toolbar-actions"><button type="button" data-action="load-sample">샘플 데이터로 둘러보기</button>
-        <a class="button" href="#/data">백업 파일 복원</a></div></section>`
-      : ""
-  }
-  <section>
+  return `<section>
     <h2>${esc(company.northStar.label)}</h2>
     <div class="kpi-grid">
       <div class="kpi accent">
@@ -177,7 +166,7 @@ function viewDashboard() {
     ${weekItems.length ? `<ul class="sched-list">${weekItems.map((s) => scheduleRow(s, { actions: false })).join("")}</ul>` : empty("이번 주 일정이 없습니다.")}
   </section>
   <section>
-    <h2>이번 주 시간 배분 <small>일정 건수 기준</small></h2>
+    <h2>이번 주 업무 비중 <small>일정 건수 기준</small></h2>
     ${shareTable(share)}
   </section>`;
 }
@@ -363,7 +352,7 @@ function viewLedger() {
   </section>
   <div class="two-col">
     <section>
-      <h2>월별 손익</h2>
+      <h2>월별 수입과 지출</h2>
       ${barChart(monthlySeries(all))}
     </section>
     <section>
@@ -403,59 +392,16 @@ function viewLedger() {
 
 /* ── 회사·운영체계 ──────────────────────────────────────── */
 
-function viewCompany() {
-  const c = company;
-  return `
-  <section>
-    <h2>${esc(c.name)} <small>${esc(c.nameEn)}</small></h2>
-    <dl class="facts">
-      <dt>대표이사</dt><dd>${esc(c.ceo)}</dd>
-      <dt>미션</dt><dd>${esc(c.mission)}</dd>
-      <dt>${esc(c.northStar.label)}</dt><dd>${esc(c.northStar.goal)} ${c.northStar.target}건. ${esc(c.northStar.detail)}</dd>
-      <dt>인프라 원칙</dt><dd>${esc(c.infraBudget.principle)}</dd>
-    </dl>
-  </section>
-  <section>
-    <h2>사업 포트폴리오</h2>
-    <div class="card-grid">${c.portfolio
-      .map(
-        (p) => `<article class="card"><p class="grade grade-${esc(p.grade)}">${esc(p.grade)}</p>
-        <h3>${esc(p.name)}</h3><p class="card-role">${esc(p.role)}</p><p>${esc(p.detail)}</p></article>`,
-      )
-      .join("")}</div>
-  </section>
-  <section>
-    <h2>조직·AI 운영체계</h2>
-    <div class="card-grid">${c.org
-      .map(
-        (o) => `<article class="card"><p class="org-no">${esc(o.no)}</p>
-        <h3>${esc(o.name)}</h3><p class="card-role">${esc(o.title)}</p>
-        ${o.model ? `<p><span class="tag model">${esc(o.model)}</span> <span class="tag">${esc(o.mode)}</span></p>` : ""}
-        <details><summary>역할</summary><ul>${o.roles.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details></article>`,
-      )
-      .join("")}</div>
-  </section>
-  <section>
-    <h2>거버넌스</h2>
-    <div class="card-grid">${c.governance
-      .map((g) => `<article class="card"><h3>${esc(g.title)}</h3><ul>${g.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></article>`)
-      .join("")}</div>
-  </section>
-  <p class="hint">이 화면의 내용은 저장소의 <code>data/company.json</code>을 고치면 바뀝니다.</p>`;
-}
-
-/* ── 데이터 ─────────────────────────────────────────────── */
-
 function viewData() {
   const { schedules, ledger, updatedAt } = store.state;
   return `
   <section>
     <h2>데이터가 있는 곳</h2>
-    <p class="prose">일정과 재정장부는 <strong>지금 쓰는 이 브라우저</strong>에만 저장됩니다. 인터넷으로 전송되지 않고 GitHub 저장소에도 올라가지 않습니다.
+    <p class="prose">업무·결재·영업 기록과 일정·장부는 <strong>지금 쓰는 이 브라우저</strong>에만 저장됩니다. 인터넷으로 전송되지 않고 GitHub 저장소에도 올라가지 않습니다.
     그래서 다른 기기나 다른 브라우저에서는 보이지 않고, 브라우저 데이터를 지우면 함께 사라집니다. 백업 파일을 정기적으로 내려받아 두세요.</p>
     <dl class="facts">
       <dt>일정</dt><dd>${schedules.length}건</dd>
-      <dt>재정장부</dt><dd>${ledger.length}건</dd>
+      <dt>업무 · 결재 · 영업</dt><dd>${store.state.tasks.length} · ${store.state.docs.length} · ${store.state.deals.length}건</dd><dt>재정장부</dt><dd>${ledger.length}건</dd>
       <dt>마지막 저장</dt><dd>${updatedAt ? esc(new Date(updatedAt).toLocaleString("ko-KR")) : "없음"}</dd>
     </dl>
   </section>
@@ -489,9 +435,9 @@ function fieldInput(kind, f, rec) {
   if (f === "date") return `<input type="date" name="date" value="${v}" required>`;
   if (f === "time") return `<input type="time" name="time" value="${v}">`;
   if (f === "amount") return `<input type="number" name="amount" value="${v}" min="0" step="1" inputmode="numeric" required>`;
-  if (f === "priority") return select(["P0", "P1", "P2"].map((p) => [p, p]));
+  if (f === "priority") return select(["P0","P1","P2"].map((p,i)=>[p,ui.easy?["급해요","보통이에요","나중에 해요"][i]:p]));
   if (f === "status") return select(Object.entries(STATUS_LABELS));
-  if (f === "type") return select(Object.entries(TYPE_LABELS));
+  if (f === "type") return select(ui.easy?[["income","받은 돈"],["expense","쓴 돈"]]:Object.entries(TYPE_LABELS));
   if (f === "owner") return withList(opt.owners);
   if (f === "paymentMethod") return withList(opt.paymentMethods);
   if (f === "project") return withList(opt.projects);
@@ -507,9 +453,9 @@ function openForm(kind, rec) {
       : ["date", "type", "category", "item", "amount", "paymentMethod", "project", "memo"];
   const dlg = $("#form-dialog");
   dlg.innerHTML = `<form method="dialog" data-kind="${kind}" data-id="${esc(rec.id || "")}">
-    <h2>${KIND_LABELS[kind]} ${rec.id ? "수정" : "추가"}</h2>
+    <h2>${ui.easy?newNames[kind][1]+(rec.id?" · 고치기":""):KIND_LABELS[kind]+(rec.id?" 수정":" 추가")}</h2>
     ${rec.id ? `<p class="hint">${esc(rec.id)}</p>` : ""}
-    <div class="form-grid">${fields.map((f) => `<label class="f-${f}">${FIELD_LABELS[f]}${fieldInput(kind, f, rec)}</label>`).join("")}</div>
+    <div class="form-grid">${fields.map((f) => `<label class="f-${f}">${ui.easy?simpleFields[f]:FIELD_LABELS[f]}${fieldInput(kind, f, rec)}</label>`).join("")}</div>
     ${kind === "ledger" ? `<p class="hint">계좌번호나 카드번호는 적지 마세요. 결제수단은 종류만 적습니다.</p>` : ""}
     <p class="form-error" role="alert" hidden></p>
     <div class="dialog-actions"><button type="button" data-action="close-dialog">취소</button><button type="submit" class="primary">저장</button></div>
@@ -529,7 +475,7 @@ function submitForm(form) {
     return;
   }
   $("#form-dialog").close();
-  if (kind === "schedules") ui.schedule.month = result.value.date.slice(0, 7);
+  if (kind === "schedules") {ui.schedule.month = result.value.date.slice(0, 7);ui.schedule.status="all"} else {ui.ledger={month:result.value.date.slice(0,7),type:"all",q:""}}
   toast(`${KIND_LABELS[kind]} ${result.value.id} 저장했습니다.`);
   render();
 }
@@ -674,8 +620,8 @@ const actions = {
     toast("백업 파일을 내려받았습니다.");
   },
   async "load-sample"() {
-    const sample = await (await fetch("data/sample.json")).json();
-    store.merge("schedules", sample.schedules, { overwrite: false });
+    if(!window.confirm("가상 일정 5건과 거래 10건을 기존 데이터에 합칩니다. 진행할까요?"))return;const sample = await (await fetch("data/sample.json")).json();
+    if(safe.locked)return;store.merge("schedules", sample.schedules, { overwrite: false });
     store.merge("ledger", sample.ledger, { overwrite: false });
     toast("샘플 데이터를 넣었습니다.");
     render();
@@ -713,7 +659,7 @@ document.addEventListener("change", async (ev) => {
     render();
   } else if (el.dataset.action === "restore" && el.files[0]) {
     try {
-      const r = store.restoreAll(await el.files[0].text());
+      const txt=await el.files[0].text(); if(!window.confirm("복원하면 모든 업무와 장부가 백업 내용으로 교체됩니다. 먼저 별도로 백업했나요?")){el.value="";return} const r=store.restoreAll(txt);
       toast(`복원했습니다. 일정 ${r.schedules}건, 재정장부 ${r.ledger}건`);
     } catch {
       toast("백업 파일을 읽지 못했습니다.");
@@ -738,23 +684,339 @@ document.addEventListener("input", (ev) => {
 
 /* ── 라우팅과 렌더 ──────────────────────────────────────── */
 
-const views = { dashboard: viewDashboard, schedule: viewSchedule, ledger: viewLedger, company: viewCompany, data: viewData };
-
-function render() {
-  const route = ROUTES.find((r) => r.id === ui.route) || ROUTES[0];
-  $("#tabs").innerHTML = ROUTES.map(
-    (r) => `<a href="#/${r.id}" ${r.id === route.id ? 'aria-current="page"' : ""}>${esc(r.label)}</a>`,
-  ).join("");
-  document.title = `${route.label} | 풋볼컬러스 경영 포털`;
-  main.innerHTML = `<h1 class="page-title">${esc(route.label)}</h1>${views[route.id]()}`;
+const modules=[
+ ["dashboard","대시보드","오늘 할 일","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
+ ["tasks","업무 보드","일 나누기","M3 4h18v16H3zM8 4v16m6-16v16"],
+ ["schedule","일정","달력","M3 5h18v16H3zM7 3v4m10-4v4M3 10h18"],
+ ["docs","전자결재","허락받기","M6 2h9l4 4v16H5V2zM9 13l2 2 5-5"],
+ ["ledger","재정장부","돈 기록하기","M2 5h20v14H2zM2 9h20M6 15h4"],
+ ["deals","영업 · CRM","함께할 팀 찾기","M3 4h18v12H9l-6 5zM7 8h10m-10 4h7"],
+ ["org","조직도 · 운영","누가 도와줄까?","M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4m-7 4v-4h14v4"],
+ ["manual","실무 사전","낱말 찾기","M12 6Q6 3 2 5v15q6-2 10 0 6-2 10 0V5q-6-2-10 1v14"],
+ ["data","보관 · 백업","기록 보관하기","M3 3h18v5H3zM5 8v13h14V8m-9 5h4"]
+];
+const helpers={
+ dashboard:'오늘 해야 할 일과 허락을 기다리는 일을 한눈에 봐요. 여기서 적은 내용은 회사 내부 화면에도 그대로 보여요.',
+ tasks:'경기 기사를 만든다고 해 볼까요? 자료를 모으고, 글을 쓰고, 마지막으로 틀린 부분을 찾아요. 일을 누르면 다음 친구에게 보낼 말을 복사할 수 있어요.',
+ schedule:'약속을 잊지 않도록 달력에 적어요. 날짜의 숫자를 누르면 그날의 약속을 바로 넣을 수 있어요.',
+ docs:'팀에서 돈을 쓰거나 중요한 글을 올리기 전에 대표에게 먼저 물어봐요. 허락을 받아도 돈이 저절로 나가지는 않아요.',
+ ledger:'받은 돈은 수입, 쓴 돈은 지출이에요. 받은 돈에서 쓴 돈을 빼면 그동안 돈이 얼마나 늘거나 줄었는지 알 수 있어요.',
+ deals:'함께 일하고 싶은 축구팀을 적어 봐요. 다음에 언제 연락하고 무엇을 이야기할지도 정해요.',
+ org:'아래에서 위로 읽어 봐요. Gemini가 재료를 모으면 GPT가 만들고 Claude가 다시 살펴봐요. 중요한 일은 중협 대표가 결정해요.',
+ manual:'어려운 회사 말을 쉬운 말과 축구 이야기로 풀었어요. 궁금한 낱말을 눌러 보세요.',
+ data:'기록은 이 기기의 이 브라우저에만 있어요. 다른 기기로 옮기려면 파일로 저장해 두세요. 비밀번호를 정하면 남이 내 기록을 읽기 어려워져요.'
+};
+const glossary=[
+ ['ERP · 전사적 자원관리','회사의 돈과 일, 필요한 물건을 함께 관리하는 시스템','축구팀의 회비와 유니폼 주문을 한 장부에서 보는 것과 같아요.','ledger'],
+ ['그룹웨어','일정과 문서를 나누고 허락을 받는 회사 도구','감독과 코치가 함께 쓰는 달력과 알림장이에요.','schedule'],
+ ['기안 · 상신','결정받을 내용을 적고 결재자에게 올리는 일','촬영 장비를 빌릴 이유와 가격을 적어 대표에게 보여줘요.','docs'],
+ ['결재와 결제','결재는 허락하는 일, 결제는 돈을 내는 일','대회 참가를 허락받은 뒤 참가비를 내요. 두 가지를 따로 기록해요.','docs'],
+ ['반려','요청을 돌려보내 수정이나 재검토를 요구하는 일','버스비가 빠진 계획서에 금액을 더 적어 다시 내요.','docs'],
+ ['CRM · 고객 관계 관리','누구와 무슨 이야기를 했고 다음에는 언제 연락할지 관리하는 일','인터뷰를 부탁한 팀과 다음 통화 날짜를 적어요.','deals'],
+ ['영업 파이프라인','첫 만남에서 계약까지 진행되는 단계','한 팀은 설명을 듣고 있고, 다른 팀은 계약을 마쳤어요.','deals'],
+ ['칸반 보드','일을 진행 순서대로 나눠 보여 주는 판','기사 쪽지를 조사, 작성, 검토, 완료 칸으로 옮겨요.','tasks'],
+ ['인수인계','다음 사람에게 맡길 일과 필요한 정보를 전달하는 일','취재한 사람이 글 쓰는 사람에게 질문과 답을 넘겨요.','tasks'],
+ ['KPI · 핵심 성과지표','목표에 얼마나 가까워졌는지 보여주는 숫자','이번 달에 새로 등록한 축구팀 수를 세어 봐요.','dashboard'],
+ ['파일럿','정식으로 시작하기 전에 작게 해 보는 시험 운영','코너킥 분석 도구를 한 팀이 먼저 써 봐요.','dashboard'],
+ ['예산','쓸 수 있는 돈을 미리 정한 계획','한 달 서버 비용을 5천 원 안으로 정해요.','ledger'],
+ ['증빙 · 전표','돈을 쓴 증거와 그 내용을 장부에 남기는 기록','영수증은 증빙이고, 장부에 쓴 교통비 한 건은 전표예요.','ledger'],
+ ['마감일','일을 끝내야 하는 마지막 날','토요일 경기에 쓸 명단을 금요일까지 만들어요.','schedule'],
+ ['R&R · 역할과 책임','누가 무엇을 맡는지 정해 둔 약속','골키퍼는 골문을, 편집 팀장은 기사 품질을 책임져요.','org'],
+ ['백업','기록을 잃어버릴 때를 대비해 따로 복사하는 일','축구 노트를 한 부 더 만들어 안전한 곳에 보관해요.','data']
+];
+const stages={tasks:['Gemini 실무','GPT 팀장','Claude 총괄','대표 확인','완료'],docs:['기안','결재 대기','승인','반려'],deals:['발굴','상담','제안','시범 운영','계약','종료']};
+const simple={tasks:['자료 모으기','만들기','확인하기','대표에게 묻기','끝냈어요'],docs:['쓰기','기다리는 중','허락받음','다시 쓰기'],deals:['팀 찾기','이야기하기','방법 제안','시험해 보기','약속 완료','그만두기']};
+const newNames={tasks:['업무 추가','일 적기'],docs:['문서 기안','허락 요청 쓰기'],deals:['영업 기회 추가','팀 적기'],schedules:['일정 추가','약속 적기'],ledger:['거래 추가','돈 기록하기']};
+const simpleFields={title:'무슨 약속인가요?',date:'날짜',time:'몇 시인가요?',category:'어떤 종류인가요?',owner:'누가 맡나요?',priority:'얼마나 급한가요?',status:'어디까지 했나요?',notes:'기억할 말',type:'받았나요, 썼나요?',item:'무슨 돈인가요?',amount:'얼마인가요? (원)',paymentMethod:'어떻게 주고받았나요?',project:'어느 일인가요?',memo:'기억할 말'};
+const alt=(a,b)=>ui.easy?b:a;
+const link=(id)=>'#/'+(ui.easy?'easy/':'')+id;
+const label=(id)=>modules.find(m=>m[0]===id)?.[ui.easy?2:1];
+const stateName=(kind,i)=>(ui.easy?simple:stages)[kind][i];
+const panel=$('#panel');
+const icon=d=>`<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const operate=(action,name,attr='',primary=false)=>`<button type="button" data-do="${action}" ${attr} class="${primary?'primary':''}">${name}</button>`;
+const fresh=k=>operate('new','+ '+newNames[k][+ui.easy],`data-k="${k}"`,true);
+const staffFor=(r,step=r.stage)=>company.units[r.team].staff[step===0?(r.worker===3?3:2):step===1?1:0];
+const facts=(r,k)=>k==='tasks'?r.stage<3?staffFor(r).name:r.stage===3?'이중협':'완료':k==='docs'?r.type:r.contact;
+function openPanel(title,body,submit){
+ panel.onclick=null;panel.innerHTML=`<form><div class="section-head"><h2 id="panel-title">${esc(title)}</h2>${operate('close','×','aria-label="닫기"')}</div>${body}<p class="form-error" role="alert"></p>${submit?'<button class="primary">저장</button>':''}</form>`;
+ const form=$('form',panel);
+ form.onsubmit=async e=>{
+   e.preventDefault();if(!submit)return;
+   const btn=$('button[type=submit],button:not([type])',form);if(btn)btn.disabled=true;
+   try{await submit(Object.fromEntries(new FormData(form)),form)}catch(err){$('.form-error',form).textContent=err.message||'저장할 수 없습니다.'}
+   finally{if(btn)btn.disabled=false}
+ };
+ if(!panel.open)panel.showModal();panel.scrollTop=0;
 }
-
-function onRoute() {
-  const id = location.hash.replace(/^#\/?/, "");
-  ui.route = ROUTES.some((r) => r.id === id) ? id : "dashboard";
-  render();
-  window.scrollTo(0, 0);
+function recordButton(k,r){
+ const late=r.date<today&&r.stage<(k==='docs'?2:k==='deals'?4:4);
+ return `<button class="record" data-do="detail" data-k="${k}" data-id="${esc(r.id)}"><span class="small">${esc(r.project)} · ${esc(facts(r,k))}</span><strong>${esc(r.title)}</strong><span class="small ${late?'late':''}">${late?'기한 지남 · ':''}${esc(r.date)} ${r.amount?' · '+formatWon(r.amount):''}</span></button>`;
 }
+function board(k){
+ let items=store.list(k).filter(x=>(!ui.project||ui.project===x.project)&&(!ui.team||String(x.team)===ui.team)).sort((a,b)=>a.date.localeCompare(b.date));
+ return `<div class="flex bar"><div class="filters">${pick('project',company.options.projects,'모든 사업')}${pick('team',company.units.map(x=>x.name),'모든 부서')}</div>${fresh(k)}</div>
+ <p class="note">${ui.easy?({tasks:"일을 누르고 AI에게 보낼 말을 복사해요. 답을 받아 적으면 다음 사람에게 넘길 수 있어요.",docs:"글을 다 쓰고 허락을 요청하세요. 결정은 대표가 직접 기록해요.",deals:"다음에 먼저 연락할 팀부터 보여요. 아직 받지 않은 돈은 장부에 적지 않아요."})[k]:({tasks:'각 업무를 열어 AI별 요청문을 복사하고 받은 결과를 저장합니다. AI에 자동 전송되지 않습니다.',deals:'다음 연락일 순으로 정렬합니다. 예상 금액은 매출과 별도입니다.',docs:'대표가 직접 결정을 기록합니다. 승인된 지출은 지급 후 장부에 한 번만 반영하세요.'})[k]}</p>
+ <div class="board kind-${k}">${stages[k].map((s,i)=>{
+ const rows=items.filter(x=>x.stage===i);
+ return `<div class="lane"><h2>${stateName(k,i)} <small>${rows.length}</small></h2>${rows.map(r=>recordButton(k,r)).join('')||empty('아직 없어요')}${k==='deals'&&rows.length?`<p class="small">합계 ${formatWon(rows.reduce((sum,r)=>sum+r.amount,0))}</p>`:''}</div>`
+ }).join('')}</div>`
+}
+function pick(key,list,all){
+ return `<select data-pick="${key}" aria-label="${all}"><option value="">${all}</option>${list.map((a,i)=>`<option value="${key==='team'?i:esc(a)}" ${ui[key]===String(key==='team'?i:a)?'selected':''}>${esc(a)}</option>`).join('')}</select>`
+}
+function summary(){
+ const {tasks,deals,docs,schedules}=store.state;
+ const soon=[...tasks.filter(x=>x.stage<4).map(x=>['tasks',x]),...deals.filter(x=>x.stage<4).map(x=>['deals',x]),...docs.filter(x=>x.stage===1).map(x=>['docs',x])].sort((a,b)=>a[1].date.localeCompare(b[1].date));
+ return `<div class="quick">${[['tasks',tasks.filter(x=>x.stage<4).length,'진행 업무','남은 일'],['docs',docs.filter(x=>x.stage===1).length,'결재 대기','허락 기다리는 일'],['deals',deals.filter(x=>x.stage<4).length,'영업 진행','대화 중인 팀'],['schedule',schedules.filter(x=>x.date===today).length,'오늘 일정','오늘 약속']].map(([id,n,a,b])=>`<a href="${link(id)}"><span>${alt(a,b)} ↗</span><strong>${n}</strong></a>`).join('')}</div>
+ <section class="focus"><div class="section-head"><h2>${alt('우선 확인할 일','어떤 일부터 할까요?')}</h2>${fresh('tasks')}</div>
+ ${soon.slice(0,5).map(([k,r])=>`<button data-do="detail" data-id="${esc(r.id)}" data-k="${k}" class="line"><span>${stateName(k,r.stage)}</span><b>${esc(r.title)}</b><span class="${r.date<today?'late':''}">${esc(r.date)}</span></button>`).join('')||empty(alt('업무나 상담, 결재 요청을 등록하면 기한이 빠른 순으로 표시합니다.','아직 할 일이 없어요. 위의 버튼으로 첫 번째 일을 적어 보세요.'))}</section>`;
+}
+function org(){
+ return `<p class="note">${alt('이중협 대표 외 16명은 AI에 부여한 가상 인물입니다. 인물을 누르면 담당 업무와 요청문을 확인할 수 있습니다.','대표를 뺀 16명은 AI에게 붙여 준 가짜 이름이에요. 이름표를 눌러 보세요.')}</p>
+ <div class="org"><b>이중협 <span>대표이사 · 최종 결정</span></b><div class="tree">${company.units.map((unit,t)=>`<section><h2>${unit.name}</h2>${unit.staff.map((p,i)=>`<button data-do="person" data-team="${t}" data-i="${i}" class="person p${i}"><small>${p.model} · ${p.title}</small><b>${p.name}</b><span>${p.gender} · ${p.age}세</span></button>`).join('')}</section>`).join('')}</div></div>
+ ${ui.easy?easyOrg():`<h2>${alt("운영 원칙","우리의 약속")}</h2>${company.governance.map(g=>`<p class="note"><b>${g.title}</b>　${g.items.join(' ')}</p>`).join('')}
+ <h2>사업별 우선순위</h2>${company.portfolio.map(p=>`<p class="note"><b>${p.grade} · ${p.name}</b>　${p.detail}</p>`).join('')}`}`
+}
+function manual(){
+ return `<input type="search" id="term" placeholder="ERP, 결재, 예산…" aria-label="용어 검색"><section class="words">${glossary.map(([a,b,c,k])=>`<details><summary>${a}</summary><b>${b}</b><p>${c}</p><a href="${link(k)}">${label(k)} 열기 →</a></details>`).join('')}<p hidden id="no-term">찾는 낱말이 없어요.</p></section>
+ <h2>업무 방식 참고 자료</h2><div class="refs"><a href="https://www.ecount.com/kr/ecount/product/accounting_cost-control">이카운트 지출 관리 ↗</a><a href="https://www.atlassian.com/ko/agile/kanban">Atlassian 칸반 ↗</a><a href="https://www.odoo.com/documentation/19.0/applications/sales/crm/performance/win_loss.html">Odoo 영업 관리 ↗</a></div>`
+}
+function selectField(name,label,values,value,idx=false){
+ const easyTypes={"지출결의서":"돈 쓰기","콘텐츠 게재":"사진이나 글 올리기","계약 검토":"약속 내용 살피기","제품 출시":"새 서비스 열기","일반 품의":"다른 부탁"};
+ return `<label>${label}<select name="${name}">${values.map((v,i)=>`<option value="${idx?i:esc(v)}" ${String(idx?i:v)===String(value)?'selected':''}>${esc(ui.easy && name==='type'?easyTypes[v]:v)}</option>`).join('')}</select></label>`
+}
+function input(name,label,v='',attrs=''){
+ return `<label>${label}<input name="${name}" value="${esc(v)}" ${attrs}></label>`
+}
+const area=(key,label,value='',rows=3)=>`<label>${label}<textarea name="${key}" rows="${rows}">${esc(value)}</textarea></label>`;
+const stamp=()=>new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+function putRow(k,r,event,extras={}){
+ const row={...r, log:[...r.log,stamp()+' · '+event]};
+ store.workspace({[k]:[row,...store.list(k).filter(v=>v.id!==row.id)],...extras});
+ panel.close();render();toast(event);
+}
+function editRow(k,old={},preset={}){
+ const task=k==='tasks',deal=k==='deals',doc=k==='docs';
+ const r={date:today,team:Number(ui.team||0),project:ui.project||company.options.projects[0],stage:0,log:[],replies:[],amount:0,...old,...preset};
+ const workers=t=>selectField('worker',alt('실무 담당 · Gemini','누가 자료를 모을까요?'),company.units[t].staff.slice(2).map(p=>p.name+' · '+p.roles),r.worker===3?1:0,true);
+ const fields=`${input("title",deal?alt("구단 · 거래처","어떤 팀인가요?"):doc?alt("문서 제목","무엇을 허락받을까요?"):alt("업무명","어떤 일을 할까요?"),r.title,'required maxlength="120"')}
+ <div class="form-grid">${selectField('project',alt('사업','어느 일인가요?'),company.options.projects,r.project)}${selectField('team',alt('주관 부서','어느 팀이 맡나요?'),company.units.map(u=>u.name),r.team,true)}</div>
+ ${task?`<div id="workers">${workers(r.team)}</div>`:''}
+ ${doc?selectField('type',alt('문서 양식','무슨 부탁인가요?'),['지출결의서','콘텐츠 게재','계약 검토','제품 출시','일반 품의'],r.type):''}
+ ${deal?input("contact",alt("담당자 또는 부서","누구와 이야기하나요?"),r.contact,'maxlength="80"')+selectField('stage',alt('영업 단계','어디까지 했나요?'),ui.easy?simple.deals:stages.deals,r.stage,true):''}
+ <div class="form-grid">${input("date",deal?'다음 연락일':alt('처리 기한','언제까지 할까요?'),r.date,'type="date" required')}
+ ${task?selectField('priority',alt('우선순위','얼마나 급한가요?'),['P1 · 보통','P0 · 긴급','P2 · 나중'],r.priority):input("amount",deal?'예상 금액 (원)':'요청 금액 (원)',r.amount,'type="number" min="0" max="999999999999" step="1" required')}</div>
+ ${area('notes',deal?alt('상담 기록 · 다음 행동','다음에 무슨 이야기를 할까요?'):task?alt('목표 · 참고 자료 · 완료 조건','무엇을 만들면 끝나나요?'):alt('사유 · 사용처 · 증빙 정보','왜 필요한가요?'),r.notes)}
+ ${task?area('source','참고 링크 또는 이전 작업 결과',r.source,2):''}
+ <p class="small">이 브라우저에만 저장합니다. 민감한 개인정보는 입력하지 마세요.</p>`;
+ openPanel(old.id?'수정':newNames[k][+ui.easy],fields,(d)=>{
+   if(!d.title.trim())throw Error('제목을 적어주세요.');
+   if(doc&&d.type==='지출결의서'&&Number(d.amount)<1)throw Error('지출 금액을 입력하세요.');
+   if(doc&&!d.notes.trim())throw Error('요청하는 이유를 적어주세요.');
+   const row={...r,...d,id:r.id||crypto.randomUUID(),team:Number(d.team),stage:deal?Number(d.stage):r.stage,amount:Number(d.amount||0),worker:Number(d.worker||0)+2};
+   if(task&&r.id&&r.stage>0&&(r.team!==row.team||r.worker!==row.worker||r.title!==row.title||r.notes!==row.notes||r.source!==row.source||r.project!==row.project)){
+     row.stage=0;row.replies=[];
+   }
+   if(doc&&r.stage===3)row.stage=0;
+   putRow(k,row,(old.id?'수정':'등록')+' · '+stateName(k,row.stage));
+ });
+ if(task)$('[name=team]',panel).onchange=e=>$('#workers',panel).innerHTML=workers(+e.target.value);
+}
+function promptFor(r,step){
+ const p=staffFor(r,step);
+ return [`[풋볼컬러스 / ${company.units[r.team].name}] ${p.name} · ${p.model} ${p.title}`,
+ '업무 '+r.title,'프로젝트 '+r.project+' / 기한 '+r.date,'담당 범위 '+p.roles,'요청 사항 '+(r.notes||'미기재'),r.source&&'참고 자료 '+r.source,
+ ...r.replies.slice(0,step).map((v,i)=>stages.tasks[i]+' 결과\n'+v),
+ ['확인된 사실과 추정을 구분하고 출처와 초안을 정리하세요.','앞 단계의 근거를 대조하고 실제 완성본과 검증 결과를 제출하세요.','결과를 검토하고 오류, 보완점, 최종 권고와 대표 결정 사항을 구분하세요.'][step],
+ '외부 발송이나 유료 집행은 하지 마세요. 다음 담당자에게 넘길 결과를 짧게 정리하세요.'].filter(Boolean).join('\n\n')
+}
+function detail(k,r){
+ const task=k==='tasks',deal=k==='deals',doc=k==='docs',s=r.stage;
+ const canEdit=(!doc||s===0||s===3)&&(!task||s<4);
+ const line=`<p class="note">${esc(r.project)} · ${company.units[r.team].name} · ${stateName(k,s)}<br>${deal?'다음 연락':'기한'} ${esc(r.date)}　${task?esc(r.priority):formatWon(r.amount)} ${doc?esc(r.type):esc(r.contact)}</p><p class="pre">${esc(r.notes)}</p>`;
+ let content='';
+ if(task){
+   content=`<div class="steps">${[staffFor(r,0),staffFor(r,1),staffFor(r,2),{name:'이중협',model:'대표'}].map((p,i)=>`<span class="${s===i?'now':''}">${p.model}<br>${p.name}</span>`).join('')}</div>
+   ${r.replies.map((v,i)=>`<details><summary>${stages.tasks[i]} 결과</summary><p class="pre">${esc(v)}</p></details>`).join('')}`;
+   if(s<3)content+=`<h3>${staffFor(r).model}에 전달할 요청문</h3><textarea readonly rows="5" id="prompt">${esc(promptFor(r,s))}</textarea>${operate("copy","요청문 복사")}<p class="small">복사한 내용을 해당 AI 채팅에 붙여넣으세요. 답을 받아 아래에 저장하면 다음 단계에서 불러옵니다.</p>${area('reply',staffFor(r).model+' 작업 결과',r.replies[s])}<div class="flex">${operate("draft","결과 임시저장")}${operate("advance",s===2?'대표 확인으로 이동':staffFor(r,s+1).model+'에 넘길 준비','',true)}</div>`;
+   if(s===3)content+=operate('advance','대표 확인 · 완료 처리','',true);
+   if(s>0)content+=operate('back',s===4?'다시 열기':'이전 단계로 돌려보내기');
+   content+=operate('docfrom','이 업무로 결재 문서 작성');
+ }
+ if(deal)content=operate('taskfrom','후속 업무 만들기','',true)+operate('schedule','달력에 다음 연락 추가');
+ if(doc){
+   if(s===0)content=operate('send','대표에게 결재 올리기','',true);
+   if(s===1)content=area("decision","대표 검토 의견 (반려 시 필수)")+'<div class="flex">'+operate('allow','대표 승인','',true)+operate('reject','반려')+operate('recall','회수')+'</div>';
+   if(s===3)content='<p>수정 후 다시 결재를 올릴 수 있습니다.</p>';
+   if(s===2&&r.type==='지출결의서')content=r.fin?`<p>장부 반영 완료 · ${esc(r.fin)}${store.list('ledger').some(e=>e.id===r.fin&&e.memo.includes(r.id))?'':' (거래 삭제됨)'}</p>`:operate('pay','실제 지급한 금액 장부에 기록','',true);
+ }
+ openPanel(r.title,line+content+`<details><summary>처리 기록</summary>${r.log.map(l=>'<p class="small">'+esc(l)+'</p>').join('')}</details><div class="flex">${canEdit?operate('change','수정'):''}${doc&&(s===1||s===2)?'':operate('remove','삭제')}</div>`);
+ panel.onclick=async e=>{
+  const el=e.target.closest('[data-do]');if(!el)return;
+  const action=el.dataset.do;
+  const change=(stage,msg,extra)=>putRow(k,{...r,stage,...extra},msg);
+  const reply=$('[name=reply]',panel)?.value.trim(),decision=$('[name=decision]',panel)?.value.trim();
+  const fail=m=>$('.form-error',panel).textContent=m;
+  switch(action){
+   case 'copy':await copyText($('#prompt',panel).value,'요청문을');el.textContent='복사 완료';break;
+   case 'advance':case 'draft':{
+    if(s<3&&!reply)return fail('AI 작업 결과를 먼저 적어주세요.');
+    const replies=r.replies.slice(0,s);if(s<3)replies.push(reply);
+    const next=action==='draft'?s:s+1;
+    change(next,'결과 저장 · '+stages.tasks[next],{replies});break;
+   }
+   case 'back':change(s-1,'이전 단계 · '+stages.tasks[s-1],{replies:r.replies.slice(0,s)});break;
+   case 'send':change(1,'대표 결재 대기');break;
+   case 'recall':change(0,'기안 회수');break;
+   case 'allow':change(2,'대표 승인 · '+(decision||'의견 없음'));break;
+   case 'reject':if(!decision)return fail('다시 작성할 이유를 적어주세요.');change(3,'반려 · '+decision);break;
+   case 'pay':openPanel('지급 기록',`<p>${esc(r.title)} · ${formatWon(r.amount)}</p>${input('date','실제 지급일',today,'type="date" required max="'+today+'"')}${selectField('category','분류',company.options.ledgerCategories,'기타')}${selectField('paymentMethod','결제수단',company.options.paymentMethods)}<label><input type="checkbox" required> 실제 지급했고 장부에 아직 적지 않았습니다.</label>`,d=>{
+     const id=idIssuers.ledger([...store.list('ledger'),...store.list('docs').filter(x=>x.fin).map(x=>({id:String(x.fin)}))],d.date);
+     const rec=normalizeLedger({...d,id,type:'expense',amount:r.amount,item:r.title,project:r.project,memo:'승인 문서 '+r.id});
+     if(!rec.ok)throw Error(rec.errors.join(', '));
+     putRow(k,{...r,fin:id},'지출 기록 · '+id,{ledger:[...store.list('ledger'),rec.value]});
+     ui.ledger.month=d.date.slice(0,7);
+   });break;
+   case 'docfrom':editRow('docs',{}, {title:r.title,project:r.project,team:r.team,type:'일반 품의',notes:[r.notes,...r.replies].join('\n')});break;
+   case 'taskfrom':editRow('tasks',{}, {title:r.title+' 후속 연락',date:r.date,project:r.project,team:r.team,notes:r.notes});break;
+   case 'schedule':panel.close();openForm('schedules',{date:r.date,title:r.title+' 연락',owner:company.ceo,notes:r.notes,priority:'P1',status:'todo',category:'영업·제휴'});break;
+   case 'change':editRow(k,r);break;
+   case 'remove':if(!el.dataset.yes){el.dataset.yes='1';el.textContent='다시 누르면 삭제됩니다';return}
+    store.workspace({[k]:store.list(k).filter(x=>x.id!==r.id)});panel.close();render();toast('삭제했습니다.');break;
+  }
+ }
+}
+function protect(){
+ const fresh=!safe.protected;
+ openPanel(fresh?'개인 보관함 잠금 설정':'개인 보관함 열기',
+ `<p>${fresh?'기존 기록도 이 비밀번호로 암호화됩니다. 새로고침하거나 공식 홈페이지로 나가면 잠깁니다. 비밀번호를 잊으면 복구할 수 없습니다.':'이 기기에서 설정한 비밀번호를 입력하세요.'}</p>
+ ${input('secret','비밀번호','','type="password" minlength="10" required autocomplete="'+(fresh?'new':'current')+'-password"')}
+ ${fresh?input('again','비밀번호 다시 입력 (10자 이상)','','type="password" minlength="10" required autocomplete="new-password"'):''}
+ <button type="submit" class="primary">${fresh?'암호화하고 잠그기':'잠금 해제'}</button>`,
+ async d=>{
+   if(fresh){
+     if(d.secret!==d.again)throw Error('비밀번호가 서로 다릅니다.');
+     await safe.enable(d.secret,JSON.stringify(store.state));panel.close();await lock();
+   }else{
+     try{await safe.unlock(d.secret)}catch{throw Error('비밀번호를 확인하세요.')}
+     store=createStore(safe);panel.close();render();
+   }
+ })
+}
+function wipe(){
+ document.querySelectorAll('dialog').forEach(d=>{d.close();d.innerHTML='';d.onclick=null});
+ ui.ledger.q='';ui.importer.preview=null;$('#toast').hidden=true;main.replaceChildren()
+}
+async function lock(){
+ if(!(await safe.close())){toast('저장 실패. 먼저 백업 파일을 내려받으세요.');return}
+ store=null;wipe();render();
+}
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('button[data-do]');if(!el)return;
+ const {do:a,k,id,team,i}=el.dataset;
+ if(a==='close')return panel.close();
+ if(a==='protect')return protect();
+ if(a==='lock')return lock();
+ if(a==='new')return ['schedules','ledger'].includes(k)?actions.add({dataset:{kind:k}}):editRow(k);
+ if(a==='detail')return detail(k,store.list(k).find(x=>x.id===id));
+ if(a==='person'){
+   const u=company.units[team],p=u.staff[i];
+   const txt=`풋볼컬러스 ${u.name} ${p.title} ${p.name}의 역할을 맡아 주세요. 담당 업무는 ${p.roles}입니다. Gemini 실무 담당이 자료를 준비하고, GPT 팀장이 제작과 검증을, Claude 총괄이 검토를 맡습니다. 본인 단계의 결과와 다음 담당자에게 전달할 사항을 구분해 주세요.`;
+   openPanel(p.name+' · '+p.model,`<p>${u.name} · ${p.title} · ${p.gender} · ${p.age}세</p><h3>${p.roles}</h3><textarea readonly rows="6">${txt}</textarea>${operate('profile','역할 요청문 복사')}${operate('assign','이 부서에 업무 등록','',true)}`);
+   panel.onclick=async ev=>{
+     if(ev.target.dataset.do==='profile'){await copyText(txt,'요청문을');ev.target.textContent='복사 완료'}
+     if(ev.target.dataset.do==='assign')editRow('tasks',{}, {team:+team,worker:+i===3?3:2})
+   }
+ }
+});
+document.addEventListener('change',e=>{const key=e.target.dataset.pick;if(key){ui[key]=e.target.value;render()}});
+document.addEventListener('input',e=>{if(e.target.id==='term'){
+ let n=0;document.querySelectorAll('.words details').forEach(d=>{d.hidden=!d.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase());if(!d.hidden)n++});$('#no-term').hidden=n>0
+}});
+window.addEventListener('beforeunload',e=>{if(safe.busy){e.preventDefault();e.returnValue=''}});
+window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY||e.key===null){
+ if(safe.busy){toast('다른 창에서 변경했습니다. 현재 작업을 먼저 백업하세요.');return}
+ location.reload()
+}});
+function easyHome(){
+ return `<div class="lesson"><div><h2>축구 기사 한 편을 만들어요</h2><p>취재부터 발행까지, 네 단계를 따라가 보세요. 아래에서 진짜 일을 시작할 수도 있어요.</p></div><img src="./assets/kick.webp" alt=""></div>
+ <div class="walk">${[['1','자료 모으기','Gemini가 경기 기록과 인터뷰를 정리해요.'],['2','기사 쓰기','GPT가 자료를 보고 글을 쓰고 이름과 점수를 맞춰 봐요.'],['3','확인하기','Claude가 틀린 곳이나 빠진 내용이 있는지 살펴봐요.'],['4','허락받기','대표가 사진과 인터뷰를 공개해도 되는지 확인해요.']].map(([n,t,d])=>`<div><b>${n}</b><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+ <div class="choices">${modules.slice(1).map(([id,,l,d],i)=>`<a href="${link(id)}">${icon(d)}<b>${l}</b><span>→</span></a>`).join('')}</div>`
+}
+function dataView(){
+ return `<section class="notice"><h2>${safe.protected?'비밀번호 잠금 사용 중':'비밀번호 잠금이 꺼져 있습니다'}</h2>
+ <p>화면은 누구나 열 수 있습니다. 이 브라우저를 함께 쓰거나 같은 주소의 다른 페이지에서 접근할 수 있으므로 민감한 자료는 넣지 마세요. 백업 파일은 비밀번호 없이 읽을 수 있습니다.</p>
+ <div>${safe.protected?operate('lock','지금 잠그기'):operate('protect','개인 기록 잠금 설정','',true)}</div></section>`+viewData()
+}
+function easyLedger(){
+ const all=store.list("ledger"),{month}=ui.ledger;
+ const months=[...new Set([...ledgerMonths(all),today.slice(0,7)])].sort().reverse();
+ const rows=all.filter(x=>month==='all'||x.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date));
+ const total=type=>rows.reduce((n,r)=>n+(r.type===type?r.amount:0),0);
+ const incoming=total('income'),outgoing=total('expense');
+ return `<div class="bar"><select data-filter="ledger.month" aria-label="언제 쓴 돈인가요?">${['all',...months].map(m=>`<option value="${esc(m)}" ${m===month?'selected':''}>${m==='all'?'모든 날':esc(fmtMonth(m))}</option>`).join('')}</select>${fresh('ledger')}</div>
+ <div class="walk money"><div>받은 돈<h2>${formatWon(incoming)}</h2></div><div>쓴 돈<h2>${formatWon(outgoing)}</h2></div><div>차이<h2>${formatWon(incoming-outgoing)}</h2></div></div>
+ <section class="focus"><h2>돈을 주고받은 날</h2>
+ ${rows.map(r=>`<button class="line" data-action="edit" data-kind="ledger" data-id="${esc(r.id)}"><span>${esc(fmtDay(r.date))}</span><b>${esc(r.item)}</b><span>${r.type==='income'?'받음':'씀'} · ${formatWon(r.amount)}</span></button>`).join('')||empty('아직 적은 돈이 없어요.')}<p class="hint">기록을 누르면 고칠 수 있어요. 기록을 지우려면 회사 내부 화면의 재정장부를 열어 주세요.</p></section>`
+}
+function easyOrg(){
+ return `<h2>어떤 일을 맡길까요?</h2><div class="walk">${['축구팀에 보낼 제안서를 쓰고 돈을 관리해요.','선수를 만나 이야기하고 기사를 만들어요.','경기를 다시 보며 좋은 작전을 연구해요.','팀을 찾는 사이트와 분석 도구를 만들어요.'].map((desc,i)=>`<div><h3>${company.units[i].name}</h3><p>${desc}</p></div>`).join('')}</div>`
+}
+function easyData(){
+ return `<section class="focus"><h2>1. 내 기록 잠그기</h2><p>함께 쓰는 기기에서는 비밀번호를 정해 두세요. 잊으면 다시 찾을 수 없어요.</p><br>${safe.protected?operate("lock","잠그기"):operate("protect","비밀번호 정하기")}</section>
+ <section class="focus"><h2>2. 내 기록 복사하기</h2><p>아래 버튼을 누르면 모든 기록이 파일로 저장돼요. 파일에는 비밀번호가 없어요. 다른 사람에게 보내지 마세요.</p><br><button class="primary" data-action="backup">기록 파일 받기</button></section>
+ <section class="focus"><h2>3. 다른 기기로 옮기기</h2><p>새 기기에서 회사 내부의 보관 메뉴를 열고 복사한 파일을 고르세요. 원래 있던 기록이 바뀌니 주의해요.</p><a href="#/data">보관 메뉴로 가기 →</a></section>`
+}
+function simpleGuide(k){
+ const index={tasks:7,docs:3,deals:6,schedule:1,ledger:11,org:14}[k];
+ if(index==null)return '';
+ const [a,b,c]=glossary[index];
+ return `<details class="guide"><summary>${a} · 예시 보기</summary><p>${b}</p><p>${c}</p></details>`
+}
+function tabLine(){
+ const a=$('#tabs [aria-current]');if(!a)return;
+ const bar=$('#tabs i');bar.style.width=a.offsetWidth+'px';bar.style.transform='translateX('+a.offsetLeft+'px)'
+}
+window.addEventListener('resize',tabLine);
+document.fonts.ready.then(tabLine);
+const views={dashboard:()=>ui.easy?easyHome()+summary():summary()+viewDashboard(),schedule:viewSchedule,ledger:()=>ui.easy?easyLedger():viewLedger(),org,manual,data:()=>ui.easy?easyData():dataView(),tasks:()=>board('tasks'),deals:()=>board('deals'),docs:()=>board('docs')};
+function render(){
+ const home=ui.route==='company';
+ const mode=home?0:ui.easy?2:1;
+ const nav=[...document.querySelectorAll('#tabs a')];
+ nav.forEach((a,i)=>{if(i===mode)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ nav[1].href='#/dashboard';
+ nav[2].href='#/easy';
+ tabLine();
+ $('#endcap').innerHTML=home?'<button class="pill dark" data-jump="contact">제휴 문의 <span>↗</span></button>':safe.protected?(safe.locked?operate('protect','잠금 해제'):operate('lock','잠그기')):operate('protect','잠금 설정');
+ document.title=(home?'Football Colors':label(ui.route))+' | 풋볼컬러스';
+ main.className=home?'landing':ui.easy?'easy':'office';
+ if(home){main.innerHTML=homepage();return}
+ if(safe.locked){main.innerHTML=`<div class="locked"><img src="assets/icon.svg" width="64" alt=""><h1>개인 기록이 잠겨 있습니다</h1><p>이 기기의 보관함을 열어 주세요.</p>${operate('protect','비밀번호 입력','',true)}</div>`;return}
+ main.innerHTML=`<div class="shell"><aside><h2>${alt('업무 공간','쉬운 회사 생활')}</h2><nav class="rail" aria-label="업무 메뉴">${modules.map(([id,a,b,path])=>`<a href="${link(id)}" ${id===ui.route?'aria-current="page"':''}>${icon(path)}${alt(a,b)}</a>`).join('')}</nav>
+ <p class="local">${safe.protected?'암호화 저장':'잠금 미설정'}<br>이 브라우저에만 저장</p></aside>
+ <div class="canvas"><div class="pagehead"><h1>${label(ui.route)}</h1><span>${today.replaceAll('-','.')}　·　<a href="#/${ui.easy?'':'easy/'}${ui.route}">${alt('쉽게 보기','업무용 보기')} ↗</a></span></div>
+ ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'암호화된 개인 보관함입니다.':'공개된 화면입니다. 개인 기록은 이 브라우저에만 저장됩니다. 민감한 내용을 적기 전 잠금을 설정하세요.'}</p>`:''}
+ ${views[ui.route]()}</div></div>`;
+ $('.rail [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+async function onRoute(){
+ today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+ const parts=location.hash.replace(/^#\/?/,'').split('/');
+ const easy=parts[0]==='easy',id=easy?parts[1]||'dashboard':parts[0];
+ if(!Object.hasOwn(views,id)&&safe.protected&&!safe.locked){
+  if(!await safe.close()){toast('저장을 마치지 못했습니다. 기록을 먼저 백업하세요.');return}
+  store=null;
+ }
+ wipe();ui.easy=easy;ui.route=Object.hasOwn(views,id)?id:'company';ui.team='';ui.project='';
+ render();window.scrollTo(0,0);main.focus({preventScroll:true})
+}
+$('#tabs').onkeydown=e=>{
+ const a=[...document.querySelectorAll('#tabs a')],i=a.indexOf(e.target);
+ const next={ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3,Home:0,End:2}[e.key];
+ if(next!=null){e.preventDefault();a[next].focus()}
+};
 
 async function start() {
   try {

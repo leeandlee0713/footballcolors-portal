@@ -1,22 +1,9 @@
-/* 디자인 토큰. 색·글꼴·간격은 여기서만 정의하고 site.css는 이 변수만 쓴다. */
-:root {
-  color-scheme: dark;
-  --bg: #0b0d10;
-  --surface: #13171e;
-  --surface-raised: #1a202b;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.18);
-  --text: #f3f5f8;
-  --text-2: #9aa4b2;
-  --text-3: #647082;
-  --accent: #38efb3;
-  --accent-ink: #06231a;
-  --accent-2: #4f8cff;
-  --danger: #ff6b6b;
-  --font-body: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
-  --font-num: "Space Grotesk", "Pretendard", system-ui, sans-serif;
-  --radius: 8px;
-  --gap: 16px;
-  --header-h: 56px;
-  --wrap: 1200px;
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+ color-scheme:light;--paper:#fbfaf6;--ink:#101012;--lime:#c3f900;--blue:#1435eb;--pink:#ff2993;--red:#ff4800;
+ --bg:#f6f7fa;--surface:white;--surface-raised:#eef0f5;--border:#dde0e8;--border-strong:#c7cbd6;--text:var(--ink);--text-2:#414755;--text-3:#5d6370;
+ --accent:var(--blue);--accent-ink:#fff;--accent-2:#cc5000;--danger:#b01b32;
+ --font-body:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",Arial,sans-serif;
+ --font-num:var(--font-body);--radius:9px;--gap:16px;--wrap:1440px;
+ --pad:max(5.2vw, (100vw - 1560px)/2);
 }

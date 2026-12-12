@@ -2,7 +2,7 @@
 import { idIssuers, mergeRecords, normalizers, sortById } from "./core.mjs";
 
 export const STORAGE_KEY = "fc-portal:v1";
-const EMPTY = { version: 1, schedules: [], ledger: [], pilotsWon: 0, updatedAt: null };
+const EMPTY = { version: 2, tasks: [], deals: [], docs: [], schedules: [], ledger: [], pilotsWon: 0, updatedAt: null };
 
 export function createStore(storage) {
   let state = load();
@@ -25,7 +25,7 @@ export function createStore(storage) {
 
   function save() {
     state.updatedAt = new Date().toISOString();
-    storage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try { storage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) { state=load(); throw e; }
   }
 
   return {
@@ -59,6 +59,10 @@ export function createStore(storage) {
       save();
       return merged;
     },
+    workspace(patch) {
+      for(const kind of ["tasks","deals","docs","ledger"]) if(Array.isArray(patch[kind])) state[kind]=patch[kind];
+      save();
+    },
     setPilotsWon(n) {
       state.pilotsWon = Math.max(0, Math.round(Number(n) || 0));
       save();
@@ -67,7 +71,7 @@ export function createStore(storage) {
     exportAll() {
       return JSON.stringify(
         {
-          version: 1,
+          version: 2, tasks: state.tasks, deals: state.deals, docs: state.docs,
           exportedAt: new Date().toISOString(),
           pilotsWon: state.pilotsWon,
           schedules: sortById(state.schedules),
@@ -80,13 +84,21 @@ export function createStore(storage) {
     /** 백업 파일로 전체를 바꾼다. 검증을 통과한 행만 받는다. */
     restoreAll(text) {
       const data = JSON.parse(text);
+      if(!Array.isArray(data.schedules)||!Array.isArray(data.ledger)||![1,2].includes(data.version))throw Error("형식 오류");
+      const extra={};
+      for(const kind of ["tasks","deals","docs"]){
+        const rows = data.version===1 ? [] : data[kind];
+        if(!Array.isArray(rows)||rows.some(x=>!x||!/^[-a-zA-Z0-9]+$/.test(x.id)||typeof x.title!=='string'||!Number.isInteger(x.stage)||x.stage<0||x.stage>({tasks:4,deals:5,docs:3})[kind]||!Number.isInteger(x.team)||x.team<0||x.team>3||typeof x.date!=='string'||!Array.isArray(x.log)||!Array.isArray(x.replies)||!Number.isSafeInteger(x.amount)||x.amount<0)||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error("항목 오류");
+        extra[kind]=rows;
+      }
       const pick = (kind) =>
         (Array.isArray(data[kind]) ? data[kind] : [])
           .map((r) => normalizers[kind](r))
           .filter((c) => c.ok && c.value.id)
           .map((c) => c.value);
+      if(pick("schedules").length!==data.schedules.length||pick("ledger").length!==data.ledger.length)throw Error("레코드 오류");
       state = {
-        ...structuredClone(EMPTY),
+        ...structuredClone(EMPTY), ...extra,
         schedules: sortById(pick("schedules")),
         ledger: sortById(pick("ledger")),
         pilotsWon: Math.max(0, Math.round(Number(data.pilotsWon) || 0)),

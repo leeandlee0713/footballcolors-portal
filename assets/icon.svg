@@ -1,5 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0B0D10"/>
-  <text x="32" y="42" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="26" letter-spacing="-1" fill="#F3F5F8">FC</text>
-  <rect x="18" y="47" width="28" height="4" rx="2" fill="#38EFB3"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 48">
+<path fill="#1435ff" d="M13 3h40l-4 12H9zM8 18h24l-4 12H4zM3 33h13l-4 12H0z"/>
+<path fill="#ff4400" d="M36 18h13l-4 12H32z"/>
+<path fill="#fa238f" d="M20 33h25l-4 12H16z"/></svg>
