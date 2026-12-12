@@ -395,6 +395,7 @@ const client = String.raw`async function start() {
   }
   let calMonth=today().slice(0,7),statusFilter="all",calendar=sch&&location.hash==="#calendar";
   const expanded=new Set();
+  let allWeek=false;
   function rowDate(r) {
     const a=kst(r.날짜.start),b=kst(r.날짜.end);
     let result=shortDay(firstDay(r))+(a.length>10?" "+a.slice(11):"");
@@ -437,11 +438,18 @@ const client = String.raw`async function start() {
     const {day,monday,sunday,dates,week,monthly}=calendarData();
     const rows=items=>items.length?'<ul class="sched-list">'+items.map(scheduleRow).join("")+'</ul>':'<p class="hint">해당하는 일정이 없습니다.</p>';
     const name=monthName(calMonth);
-    list.innerHTML='<section><h2>이번 주 <small>'+shortDay(monday)+' ~ '+shortDay(sunday)+'</small></h2>'+rows(week)+'</section>'+
+    const weekToggle=week.length>3?'<button id="week-more" aria-controls="week-records" aria-expanded="'+allWeek+'">'+(allWeek?"접기":'전체 '+week.length+'건 보기')+'</button>':"";
+    list.innerHTML='<section><div class="section-head"><h2>이번 주 <small>'+shortDay(monday)+' ~ '+shortDay(sunday)+'</small></h2>'+weekToggle+'</div><div id="week-records">'+rows(allWeek?week:week.slice(0,3))+'</div></section>'+
       '<section><div class="section-head"><h2>'+name+'</h2><div class="month-nav"><button data-delta="-1" aria-label="이전 달">‹</button><button data-delta="0">이번 달</button><button data-delta="1" aria-label="다음 달">›</button></div></div>'+
       '<div class="calendar" role="grid" aria-label="'+name+' 달력">'+weekdays.map(d=>'<div class="cal-head" role="columnheader">'+d+'</div>').join("")+
       dates.map(date=>dayCell(date,monthly,day)).join("")+'</div></section>'+
       '<section><h2>'+name+' 목록 <small>'+monthly.length+'건</small></h2>'+rows(monthly)+'</section>';
+    const toggle=$("#week-more");
+    if(toggle)toggle.onclick=()=>{
+      allWeek=!allWeek;
+      drawCalendar(list);
+      $("#week-more").focus({preventScroll:true});
+    };
   }
   function calendarTools() {
     const chips=Object.entries(statusLabels).map(([k,name])=>'<button class="chip" data-state="'+k+'" aria-pressed="'+(k===statusFilter)+'">'+name+'</button>').join("");
