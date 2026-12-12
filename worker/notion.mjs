@@ -124,11 +124,35 @@ async function handle(env, q, trace={}) {
     const extras=sch?{}:{accounts:await related("accounts"),months:await related("months")};
     return {items,options:options(schema),...extras};
   }
+  // Only a confirmed completed task in the connected schedule source can be trashed.
+  // A read, a date passing or a change to the ledger must never trigger a deletion.
+  async function trashTask(ref) {
+    if(!sch||!validID(ref?.id)||!ref.v)bad();
+    const page=await api("pages/"+ref.id);
+    if(page.parent?.data_source_id!==sid||page.id!==ref.id)conflict();
+    if(page.in_trash||page.archived)return false;
+    if(page.last_edited_time!==ref.v||val(page.properties.구분)!=="과제"||val(page.properties.상태)!=="완료")return false;
+    const result=await api("pages/"+page.id,"PATCH",{in_trash:true});
+    if(result.id!==page.id||!(result.in_trash||result.archived))stop("노션 휴지통 이동 여부를 확인하세요.",502);
+    return true;
+  }
+  async function savedRecord(page) {
+    const saved=pack(page);
+    if(!sch||saved.구분!=="과제"||saved.상태!=="완료")return {saved};
+    try { return {saved,trashed:await trashTask(saved)} }
+    catch { return {saved,trashed:false} }
+  }
+  if(sch&&q.op==="trashCompletedTasks"){
+    if(!Array.isArray(q.rows)||!q.rows.length||q.rows.length>8||q.rows.some(r=>!validID(r?.id)||!r.v))bad();
+    const trashed=[];
+    for(const ref of q.rows)if(await trashTask(ref))trashed.push(ref.id);
+    return {trashed};
+  }
   if (sch && q.op==="create") {
     if (!["일정","과제","루틴"].includes(q.changes?.구분) || !q.changes.제목) bad();
     const a={...q.changes};
     if (options(schema).출처?.includes("알리미")) a.출처="알리미";
-    return {saved:pack(await add(fields(schema,a,scheduleKeys.filter(k=>k!=="유형"))))};
+    return savedRecord(await add(fields(schema,a,scheduleKeys.filter(k=>k!=="유형"))));
   }
   if (q.op==="edit") {
     if (!validID(q.id)) bad();
@@ -139,7 +163,7 @@ async function handle(env, q, trace={}) {
       if (!allowed.includes(k)) bad();
       if (JSON.stringify(val(p.properties[k]))!==JSON.stringify(q.previous?.[k])) conflict();
     }
-    return {saved:pack(await patch(q.id,fields(schema,q.changes,allowed)))};
+    return savedRecord(await patch(q.id,fields(schema,q.changes,allowed)));
   }
   if (!sch && q.op==="amount") {
     if (typeof q.ref!=="string" || !q.ref.trim() || !Number.isSafeInteger(q.value) || q.value<1 || !Array.isArray(q.rows) || q.rows.length!==2) bad();
@@ -388,13 +412,49 @@ const client = String.raw`async function start() {
     if(!a)return "날짜 미정";
     return display(r.날짜.start)+(b?" – "+(b.slice(0,10)===firstDay(r)&&b.length>10?b.slice(11):display(r.날짜.end)):"");
   }
+  // A date without a time stays active through the end of that day in Seoul.
+  function boardExpiry(r){
+    if(r.구분!=="일정"&&r.구분!=="과제")return Infinity;
+    if(["완료","지난 일정","지난 과제","기한 지남"].includes(r.상태))return 0;
+    const end=r.날짜?.end||r.날짜?.start;
+    if(!end)return Infinity;
+    const ms=end.length===10?Date.parse(end+"T00:00:00+09:00")+86400000:Date.parse(end);
+    return Number.isFinite(ms)?ms:Infinity;
+  }
+  let expireTimer;
+  function activeRows(items,now=Date.now()){
+    return items.filter(r=>boardExpiry(r)>now);
+  }
+  const doneTasks=()=>data.items.filter(r=>r.구분==="과제"&&r.상태==="완료");
+  // Explicit cleanup for existing records and tasks marked done directly in Notion.
+  // Do not re-trash a restored page on a passive refresh.
+  async function cleanTasks(){
+    if(!sch||calendar||!live||busy||!data||$("#edit").open)return;
+    const rows=doneTasks().map(({id,v})=>({id,v}));
+    if(!rows.length)return;
+    busy=true;$("#refresh").disabled=true;
+    let count=0,message="",failed=false;
+    try {
+      for(let i=0;i<rows.length;i+=8){
+        $("#info").textContent="노션 휴지통으로 이동 중 · "+count+" / "+rows.length;
+        const result=await request("trashCompletedTasks",{rows:rows.slice(i,i+8)});
+        count+=result.trashed.length;
+      }
+      message="완료 과제 "+count+"건을 노션 휴지통으로 옮겼습니다.";
+      if(count!==rows.length)message+=" 상태가 바뀐 기록은 제외했습니다.";
+    }catch(e){failed=true;message=e.message+" 남은 과제를 확인하세요."}
+    finally{busy=false;$("#refresh").disabled=false}
+    if(live)await load(true);
+    feedback(message,failed);
+  }
   const previousState=new Map();
   let completing=false,pendingComplete=null;
   function completeButton(r,tiny=false){
     if(!["일정","과제"].includes(r.구분))return "";
     const done=r.상태==="완료",undo=done&&previousState.get(r.id)?.v===r.v;
     const label=undo?"완료 취소":done?"완료됨":"완료";
-    return '<button type="button" class="complete'+(done?' checked':'')+(tiny?' compact':'')+'" data-complete="'+esc(r.id)+'" aria-label="'+esc(titleOf(r)+' · '+label)+'" title="'+label+'" '+(done&&!undo?'disabled':'')+'>'+(tiny?(done?'✓':'○'):label)+'</button>';
+    const hint=r.구분==="과제"&&!done?"완료 후 노션 휴지통으로 이동":label;
+    return '<button type="button" class="complete'+(done?' checked':'')+(tiny?' compact':'')+'" data-complete="'+esc(r.id)+'" aria-label="'+esc(titleOf(r)+' · '+label)+'" title="'+hint+'" '+(done&&!undo?'disabled':'')+'>'+(tiny?(done?'✓':'○'):label)+'</button>';
   }
   let noticeTimer;
   function feedback(s,error=false){
@@ -413,13 +473,15 @@ const client = String.raw`async function start() {
     $("#list").querySelectorAll(".complete:not(:disabled)").forEach(b=>{b.disabled=true;b.dataset.wait="1"});
     feedback("노션에 저장 중…");
     try {
-      const {saved}=await request("edit",{id:r.id,v:r.v,changes:{상태:next},previous:{상태:r.상태}});
+      const {saved,trashed}=await request("edit",{id:r.id,v:r.v,changes:{상태:next},previous:{상태:r.상태}});
       if(!saved||saved.id!==r.id||saved.상태!==next)throw Error("노션에서 저장 상태를 확인하세요.");
-      if(done)previousState.delete(r.id);
+      if(done||trashed)previousState.delete(r.id);
       else if(r.상태)previousState.set(r.id,{status:r.상태,v:saved.v});
-      data.items=data.items.map(x=>x.id===saved.id?saved:x);
+      data.items=trashed?data.items.filter(x=>x.id!==saved.id):data.items.map(x=>x.id===saved.id?saved:x);
+      if(!calendar)toolbar();
       draw();
-      feedback(done?"완료 전 상태로 되돌렸습니다.":"노션에서 완료로 저장했습니다.");
+      if(trashed===false)feedback("과제는 완료됐지만 휴지통 이동을 확인하지 못했습니다. 새로고침 후 확인하세요.",true);
+      else feedback(trashed?"완료한 과제를 노션 휴지통으로 옮겼습니다.":done?"완료 전 상태로 되돌렸습니다.":"노션에서 완료로 저장했습니다.");
     } catch(e) {
       feedback(e.message+" 새로고침 후 확인하세요.",true);
     } finally {
@@ -435,7 +497,13 @@ const client = String.raw`async function start() {
   }
   function drawBoard(list,match){
     const bounds=month&&[month+"-01",daysAfter(moveMonth(month,1)+"-01",-1)];
-    const rows=data.items.filter(r=>(!filter||r.구분===filter)&&(!bounds||!firstDay(r)||intersects(r,...bounds))&&
+    const now=Date.now(),active=activeRows(data.items,now);
+    clearTimeout(expireTimer);
+    const next=active.reduce((min,r)=>Math.min(min,boardExpiry(r)),Infinity);
+    if(Number.isFinite(next))expireTimer=setTimeout(()=>{
+      if(!calendar&&data){toolbar();draw()}
+    },Math.min(next-now+20,86400000));
+    const rows=active.filter(r=>(!filter||r.구분===filter)&&(!bounds||!firstDay(r)||intersects(r,...bounds))&&
       match([r.제목,r.장소,r.메모,r.분류,r.상태,r["반복 조건"],r.유형,r.구분].join(" "))).sort(newest);
     const visible=filter?[filter]:kinds;
     const prev=new Map([...list.querySelectorAll(".cards")].map(el=>[el.dataset.column,el.scrollTop]));
@@ -443,7 +511,7 @@ const client = String.raw`async function start() {
       '<button class="plus" data-kind="'+k+'" aria-label="'+k+' 추가">＋</button></header>'+
       '<div class="cards" data-column="'+k+'">'+(items.map(listCard).join("")||empty)+'</div></section>';
     const other=rows.filter(r=>!kinds.includes(r.구분));
-    list.innerHTML='<p class="hint">'+rows.length+'건 · 시작일 최신순 · 날짜 미정은 아래에 표시</p>'+
+    list.innerHTML='<p class="hint">'+rows.length+'건 · 시작일 최신순 · 완료되거나 지난 일정과 과제는 숨깁니다. 과제 완료 시 노션 휴지통으로 이동합니다.</p>'+
       '<div class="lanes'+(filter?" single":"")+'">'+visible.map(k=>group(k,rows.filter(r=>r.구분===k))).join("")+'</div>'+
       (other.length?'<details><summary>구분 미지정 '+other.length+'건</summary>'+other.map(listCard).join("")+'</details>':"");
     for(const col of list.querySelectorAll(".cards"))col.scrollTop=prev.get(col.dataset.column)||0;
@@ -560,7 +628,7 @@ const client = String.raw`async function start() {
   function toolbar(){
     if(calendar)return calendarTools();
     const available=new Set();
-    for(const r of data.items){
+    for(const r of sch?activeRows(data.items):data.items){
       const d=sch?r.날짜:r.거래일시;
       const from=kst(d?.start).slice(0,7),until=kst(d?.end).slice(0,7);
       if(!from)continue;
@@ -574,6 +642,12 @@ const client = String.raw`async function start() {
     if(!months.includes(month))month="";
     const select=sch?kinds:["확정","확인 필요"];
     $("#tools").innerHTML='<div class="actions"><select id="filter" aria-label="구분"><option value="">전체</option>'+opts(select,filter)+'</select><select id="month" aria-label="조회 월"><option value="">모든 달</option>'+opts(months,month)+'</select><input type="search" aria-label="검색" placeholder="'+(sch?"제목·장소·분류 검색":"기록·계정·전표 검색")+'" id="search" value="'+esc(search)+'"><button class="primary" id="new">＋ '+(sch?"새 항목":"새 전표")+'</button></div>';
+    if(sch&&doneTasks().length){
+      const cleanup=document.createElement("button");
+      cleanup.type="button";cleanup.textContent="완료 과제 "+doneTasks().length+"건 노션 휴지통으로 이동";
+      cleanup.onclick=cleanTasks;
+      $("#tools .actions").append(cleanup);
+    }
     $("#filter").onchange=e=>{filter=e.target.value;draw()};
     $("#month").onchange=e=>{month=e.target.value;draw()};
     $("#search").oninput=e=>{search=e.target.value;draw()};
@@ -680,13 +754,13 @@ const client = String.raw`async function start() {
       }
       busy=true;submit.disabled=close.disabled=true;submit.textContent="저장 중…";warn("");
       try {
-        await request(op,params);
+        const result=await request(op,params);
         if(sch&&calendar&&params.changes.날짜?.start)calMonth=params.changes.날짜.start.slice(0,7);
         if(sch)statusFilter="all";
         dialog.close();busy=false;filter="";month="";search="";data=null;
         $("#list").replaceChildren();$("#tools").replaceChildren();
-        $("#saved").textContent="노션에 저장했습니다.";
-        setTimeout(()=>$("#saved").textContent="",6000);
+        if(result.trashed===false)feedback("완료 과제의 휴지통 이동을 확인하지 못했습니다. 새로고침 후 확인하세요.",true);
+        else feedback(result.trashed?"완료한 과제를 노션 휴지통으로 옮겼습니다.":"노션에 저장했습니다.");
         await load(true);
       } catch(ex){
         if(dialog.open)warn(ex.message+" 저장 결과가 불분명하면 다시 입력하기 전에 노션을 확인하세요.");
