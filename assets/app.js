@@ -810,17 +810,23 @@ function operations(){
  </section>
  <section class="focus"><div class="section-head"><h2>${alt('대표 결정 대기','대표가 봐야 할 일')} <small>${decisions.length}건</small></h2><a href="${link('docs')}">${label('docs')} ↗</a></div>
  ${decisions.map(r=>queue(r,r.kind,stateName(r.kind,r.stage))).join('')||empty(alt('결재 대기 문서와 대표 확인 단계의 업무가 없습니다.','허락을 기다리는 일이 없어요.'))}</section></div>
- <div class="section-head"><h2>${alt('부서별 업무 배분','어느 팀에 맡길까요?')} <small>${alt('기한 초과','늦은 일')} ${overdue}건</small></h2><a href="${link('tasks')}">${label('tasks')} ↗</a></div>
- <p class="note">${alt('일반 업무는 실무 단계의 미완료 건수가 적은 담당자를 먼저 제안합니다. 웹운영·디자인팀 업무는 전문 분야에 맞게 직접 선택하세요.','웹사이트는 정유진, 화면 디자인은 김태오에게 맡길 수 있어요.')}</p>
+ <div class="section-head dispatch-title"><h2>${alt('부서별 업무 배분','어느 팀에 맡길까요?')} <small class="${overdue?'late':''}">${alt('기한 초과','늦은 일')} ${overdue}건</small></h2><a href="${link('tasks')}">${label('tasks')} ↗</a></div>
+ <p class="note">${alt('실무 단계의 미완료 건수가 적은 담당자를 먼저 제안합니다. 웹운영·디자인팀은 아래에서 담당자를 직접 선택하세요.','맡은 일이 적은 사람을 먼저 보여 줘요. 저장하기 전에 바꿀 수 있어요.')}</p>
  <div class="dispatch">${groups.map(({unit,open,loads,worker,late},i)=>`<section>
- <h3>${unit.name}<small>${unit.staff[0].name} 총괄</small></h3>
- <p>${alt('진행','하는 일')} ${open.length}건　<span class="${late?'late':''}">${alt('기한 초과','늦은 일')} ${late}건</span></p>
- <p class="small">${unit.staff.slice(2).map((s,j)=>s.webRole?'':s.name+' '+loads[j]+'건').filter(Boolean).join('　')}</p>
+ <div class="dispatch-top"><h3>${esc(unit.name)}</h3><span>${esc(unit.staff[0].name)} 총괄</span></div>
+ <p class="dispatch-count">${alt('진행','하는 일')} <b>${open.length}건</b><span class="${late?'late':''}">${alt('기한 초과','늦은 일')} <b>${late}건</b></span></p>
+ <div class="dispatch-actions">
+ <div class="dispatch-loads">${unit.staff.slice(2).map((s,j)=>s.webRole?'':`<span>${esc(s.name)} ${loads[j]}건</span>`).join('')}</div>
  ${operate("delegate",'+ '+unit.staff[worker].name+' · '+alt('업무 배정','일 주기'),'data-team="'+i+'"',true)}
- ${unit.webTeam?`<div class="web-delegate"><b>${esc(unit.webTeam.name)}</b>${unit.staff.map((s,j)=>s.webRole?operate('delegate',`+ ${esc(s.name)} · ${s.webRole==='design'?'디자인':'웹운영'} (${loads[j-2]}건)`,`data-team="${i}" data-i="${j}"`):'').join('')}</div>`:''}
+ </div>
  ${open.length?`<details name="unit-work"><summary>${alt('업무 확인·수정','맡은 일 보기')}</summary>${open.map(r=>queue(r,'tasks',facts(r,'tasks'))).join('')}</details>`:''}
- </section>`).join('')}</div>
- <section class="focus"><div class="section-head"><h2>${alt('오늘까지 후속 연락','연락할 팀')} <small>${follow.length}건</small></h2><a href="${link('deals')}">${label('deals')} ↗</a></div>
+ </section>`).join('')}
+ ${groups.map(({unit,loads},i)=>unit.webTeam?`<div class="web-delegate" role="group" aria-label="${esc(unit.webTeam.name)} 업무 배정">
+   <div><small>${esc(unit.name)} 산하</small><h3>${esc(unit.webTeam.name)}</h3></div>
+   ${unit.staff.map((s,j)=>s.webRole?operate('delegate',`+ ${esc(s.name)} · ${s.webRole==='design'?'디자인':'웹운영'} (${loads[j-2]}건)`,`data-team="${i}" data-i="${j}"`):'').join('')}
+ </div>`:'').join('')}
+ </div>
+ <section class="focus ops-follow"><div class="section-head"><h2>${alt('오늘까지 후속 연락','연락할 팀')} <small>${follow.length}건</small></h2><a href="${link('deals')}">${label('deals')} ↗</a></div>
  ${follow.map(r=>queue(r,'deals',stateName('deals',r.stage))).join('')||empty(alt('기한이 도래한 연락이 없습니다.','오늘 연락할 팀이 없어요.'))}</section>`
 }
 function briefDialog(){
@@ -850,15 +856,15 @@ function rolesList(){
  return `<div class="roles-list">${company.portfolio.map((p,i)=>`<article>
   <div><small>0${i+1}　${esc(p.type)}</small><h3>${esc(p.name)}</h3></div>
   <div><b>${esc(company.units[p.team].name)}</b>${p.partner!=null?' · '+esc(company.units[p.partner].name)+' 협업':''}
-  <p>${esc(alt(p.work,p.easy))}</p><p class="small">사용 도구　${p.tools.map(esc).join(' · ')}</p></div>
-  ${operate('project-task',alt('업무 추가','일 적기'),`data-i="${i}"`)}</article>`).join('')}</div>`;
+  <p>${esc(alt(p.work,p.easy))}</p><p class="small role-tools"><b>사용 도구</b>${p.tools.map(t=>`<span>${esc(t)}</span>`).join('')}</p></div>
+  ${operate('project-task',alt('업무 추가','일 적기'),`data-i="${i}" aria-label="${esc(p.name)} ${alt('업무 추가','일 적기')}"`)}</article>`).join('')}</div>`;
 }
 function toolsView(){
  return `<div class="office-tools">${toolList(company.toolGroups,esc)}</div><h2>사업과 역할</h2>${rolesList()}`;
 }
 function personCard(p,t,i){
  const info=[p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
- return `<button type="button" data-do="person" data-team="${t}" data-i="${i}" class="person p${i}"><small>${esc(p.model)} · ${esc(p.title)}</small><b>${esc(p.name)}</b><span>${esc(info)}</span></button>`;
+ return `<button type="button" aria-haspopup="dialog" data-do="person" data-team="${t}" data-i="${i}" class="person p${i}"><small><span>${esc(p.model)}</span>${esc(p.title)}</small><b>${esc(p.name)}</b><span>${esc(info)}</span></button>`;
 }
 function webGroup(unit,t){
  if(!unit.webTeam)return '';
@@ -870,14 +876,33 @@ function webGroup(unit,t){
 }
 function org(){
  const total=company.units.reduce((n,u)=>n+u.staff.length,1);
- return `<p class="note">${alt(`이중협 대표 외 ${total}명은 가상의 AI 직원입니다. 운영부사장은 네 부서의 업무를 조율합니다. 직원 이름을 누르면 역할을 확인하고 업무를 등록할 수 있습니다.`,`대표 외 ${total}명은 AI에게 붙여 준 가상 인물이에요. 이름표를 눌러 보세요.`)}</p>
- <div class="org"><b>이중협 <span>대표이사 · 최종 결정</span></b>${cooCard()}<div class="tree">
- ${company.units.map((unit,t)=>`<section><h2>${esc(unit.name)}</h2>${unit.staff.map((p,i)=>p.webRole?'':personCard(p,t,i)).join('')}</section>`).join('')}
- ${company.units.map(webGroup).join('')}
- </div></div>
- ${ui.easy?easyOrg():''}
- <div class="section-head"><h2>사업과 역할</h2><a href="${link('tools')}">사용 도구 ↗</a></div>${rolesList()}
- ${ui.easy?'':`<h2>운영 원칙</h2>${company.governance.map(g=>`<p class="note"><b>${esc(g.title)}</b>　${esc(g.items.join(' '))}</p>`).join('')}`}`
+ const jump=(id,text)=>operate('org-jump',text,`data-target="${id}"`);
+ return `<div class="org-page">
+ <div class="org-overview">
+   <div class="org-intro">
+     <p>${alt(`이중협 대표 외 ${total}명은 가상의 AI 직원입니다. 이름을 눌러 역할을 확인하고 업무를 등록하세요.`,`대표 외 ${total}명은 AI에게 붙여 준 가상 인물이에요. 이름표를 눌러 보세요.`)}</p>
+     <nav aria-label="조직도 바로가기">
+       ${jump('org-roles','사업과 역할 ↓')}
+       ${ui.easy?'':jump('org-rules','운영 원칙 ↓')}
+     </nav>
+   </div>
+   <div class="org"><b>${esc(company.ceo)} <span>대표이사 · 최종 결정</span></b>${cooCard()}
+     <div class="tree">
+       ${company.units.map((unit,t)=>`<section${unit.webTeam?' class="web-parent"':''}><h2>${esc(unit.name)}</h2>${unit.staff.map((p,i)=>p.webRole?'':personCard(p,t,i)).join('')}</section>`).join('')}
+       ${company.units.map(webGroup).join('')}
+     </div>
+   </div>
+ </div>
+ ${ui.easy?`<section class="org-block">${easyOrg()}</section>`:''}
+ <section class="org-block" aria-labelledby="org-roles">
+   <div class="section-head"><h2 id="org-roles" tabindex="-1">사업과 역할</h2><a href="${link('tools')}">사용 도구 ↗</a></div>
+   ${rolesList()}
+ </section>
+ ${ui.easy?'':`<section class="org-block" aria-labelledby="org-rules">
+   <div class="section-head"><h2 id="org-rules" tabindex="-1">운영 원칙</h2>${jump('main','맨 위로 ↑')}</div>
+   <dl class="org-rules">${company.governance.map(g=>`<div><dt>${esc(g.title)}</dt><dd>${esc(g.items.join(' '))}</dd></div>`).join('')}</dl>
+ </section>`}
+ </div>`
 }
 function manual(){return '<div id="lexicon"><p role="status">용어를 불러오는 중입니다.</p></div>'}
 function selectField(name,label,values,value,idx=false){
@@ -1033,6 +1058,14 @@ async function lock(){
 document.addEventListener('click',async e=>{
  const el=e.target.closest('button[data-do]');if(!el)return;
  const {do:a,k,id,team,i}=el.dataset;
+ if(a==='org-jump'){
+   const target=document.getElementById(el.dataset.target);
+   if(!target)return;
+   target.focus({preventScroll:true});
+   if(target===main)window.scrollTo(0,0);
+   else target.scrollIntoView({block:'start'});
+   return;
+ }
  if(a==='close')return panel.close();
  if(a==='brief')return briefDialog();
  if(a==='meeting')return openForm('schedules',{date:today,owner:company.ceo,category:'경영·AI관리',priority:'P1',status:'todo'});
@@ -1053,8 +1086,15 @@ document.addEventListener('click',async e=>{
  if(a==='person'){
    const u=company.units[team],p=u.staff[i];
    const txt=p.webRole?webInstructions(u,p):`풋볼컬러스 ${u.name} ${p.title} ${p.name}의 역할을 맡아 주세요. 담당 업무는 ${p.roles}입니다. Gemini 실무 담당이 자료를 준비하고, GPT 팀장이 제작과 검증을, Claude 총괄이 검토를 맡습니다. 본인 단계의 결과와 다음 담당자에게 전달할 사항을 구분해 주세요.`;
-   const info=[u.name,p.webRole&&u.webTeam.name,p.title,p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
-   openPanel(p.name+' · '+p.model,`<p>${esc(info)}</p><h3>${esc(p.roles)}</h3>${p.deliverable?`<p class="note"><b>산출물</b>　${esc(p.deliverable)}</p>`:''}<textarea aria-label="역할 요청문" readonly rows="6">${esc(txt)}</textarea>${operate('profile','역할 요청문 복사')}${operate('assign',p.webRole?p.name+'에게 업무 등록':'이 부서에 업무 등록','',true)}`);
+   const dept=[u.name,p.webRole&&u.webTeam.name].filter(Boolean).join(' / ');
+   const info=[p.title,p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
+   openPanel(p.name+' · '+p.model,`<div class="org-profile">
+     <p>${esc(dept)}</p><p>${esc(info)}</p>
+     <dl><dt>담당 업무</dt><dd>${esc(p.roles)}</dd>
+     ${p.deliverable?`<dt>산출물</dt><dd>${esc(p.deliverable)}</dd>`:''}</dl>
+     <label>역할 요청문<textarea readonly rows="6">${esc(txt)}</textarea></label>
+   </div>
+   <div class="profile-actions">${operate('profile','역할 요청문 복사')}${operate('assign',p.webRole?p.name+'에게 업무 등록':'이 부서에 업무 등록','',true)}</div>`);
    panel.onclick=async ev=>{
      if(ev.target.dataset.do==='profile'){await copyText(txt,'요청문을');ev.target.textContent='복사 완료'}
      if(ev.target.dataset.do==='assign')editRow('tasks',{}, {team:+team,worker:workerIndex(u,+i),project:p.webRole?'전사공통':company.portfolio.find(p=>p.team===+team)?.name||'전사공통'})
@@ -1165,8 +1205,8 @@ function render(){
  main.className=home?'landing':ui.easy?'easy':'office';
  if(home){main.innerHTML=homepage(company,esc);return}
  if(safe.locked){main.innerHTML=`<div class="locked"><img src="assets/icon.svg" width="64" alt=""><h1>개인 기록이 잠겨 있습니다</h1><p>이 기기의 보관함을 열어 주세요.</p>${operate('protect','비밀번호 입력','',true)}</div>`;return}
- main.innerHTML=`<div class="shell"><aside><h2>${alt('업무 공간','쉬운 회사 생활')}</h2><nav class="rail" aria-label="업무 메뉴">${modules.map(([id,a,b,path])=>`<a href="${link(id)}" ${(id===ui.route||id==='org'&&ui.route==='operations')?'aria-current="page"':''}>${icon(path)}${alt(a,b)}</a>`).join('')}</nav>
- <p class="local">${safe.protected?'암호화 저장':'잠금 미설정'}<br>브라우저 보관함 기준</p></aside>
+ main.innerHTML=`<div class="shell"><aside><div class="rail-stack"><h2>${alt('업무 공간','쉬운 회사 생활')}</h2><nav class="rail" aria-label="업무 메뉴">${modules.map(([id,a,b,path])=>`<a href="${link(id)}" ${(id===ui.route||id==='org'&&ui.route==='operations')?'aria-current="page"':''}>${icon(path)}${alt(a,b)}</a>`).join('')}</nav>
+ <p class="local">${safe.protected?'암호화 저장':'잠금 미설정'}<br>브라우저 보관함 기준</p></div></aside>
  <div class="canvas"><div class="pagehead"><h1>${label(ui.route)}</h1><span>${today.replaceAll('-','.')}　·　<a href="#/${ui.easy?'':'easy/'}${ui.route}">${alt('쉽게 보기','업무용 보기')} ↗</a></span></div>
  ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'브라우저 보관함 요약입니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.':'이 요약에는 브라우저 기록만 표시됩니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.'}</p>`:''}
  ${connectedView()}</div></div>`;
