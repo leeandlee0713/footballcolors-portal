@@ -154,7 +154,10 @@ summary{cursor:pointer;font-weight:680}#panel .small{font-size:13px}.pre{white-s
 .person>span:last-child{justify-self:end;color:var(--text-3);font-size:12px;white-space:nowrap;font-weight:450}
 .person[data-model=Claude] small{color:#a33e09}
 .person[data-model=GPT] small{color:#00654e}
-.person[data-model=Gemini] small{color:#1445ba}
+.specialties .person>span{grid-column:1/-1}
+.specialties .person>span:last-child{justify-self:start}
+.specialties .person[data-model*="&"] small{grid-column:1/-1;justify-self:start;color:#584096}
+.steps span{min-width:0;overflow-wrap:anywhere}
 .person:hover,.person:focus-visible{border-color:#7089de;background:#f0f4ff}
 @container (max-width:235px){
  .person{padding-inline:9px}

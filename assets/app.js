@@ -685,7 +685,7 @@ document.addEventListener("input", (ev) => {
 
 /* ── 라우팅과 렌더 ──────────────────────────────────────── */
 
-import { assignmentUnits, dailyPlan, briefing, taskStaff, taskStep, roleInstructions, taskRoute, workerIndex, intakeIndex } from "./operations.mjs?v=coogpt1";
+import { assignmentUnits, dailyPlan, briefing, taskStaff, taskStep, roleInstructions, taskRoute, workerIndex, intakeIndex, usesLegacyStaff } from "./operations.mjs?v=deep7";
 const modules=[
  ["dashboard","대시보드","오늘 할 일","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
  ["tasks","업무 보드","일 나누기","M3 4h18v16H3zM8 4v16m6-16v16"],
@@ -820,9 +820,10 @@ function operations(){
    ${assignmentButton(direct.unit.staff[0],direct.loads[0],direct.team,0)}
    ${direct.open.length?`<details name="unit-work"><summary>${alt('직속 업무 확인·수정','맡은 일 보기')}</summary>${direct.open.map(r=>queue(r,'tasks',facts(r,'tasks'))).join('')}</details>`:''}
  </section>
- <div class="dispatch">${groups.map(({unit,open,loads,late},i)=>`<section>
+ <div class="dispatch">${groups.map(({unit,open,loads,late,former},i)=>`<section>
  <div class="dispatch-top"><h3>${esc(unit.name)}</h3><span>${esc(unit.staff[0].name)} 총괄</span></div>
  <p class="dispatch-count">${alt('진행','하는 일')} <b>${open.length}건</b><span class="${late?'late':''}">${alt('기한 초과','늦은 일')} <b>${late}건</b></span></p>
+ ${former?`<p class="small">이전 조직 담당자 업무 ${former}건은 아래 업무 목록에서 확인하세요.</p>`:''}
  <div class="dispatch-actions">
  ${unit.staff.map((p,j)=>p.webRole?'':assignmentButton(p,loads[j],i,j)).join('')}
  </div>
@@ -875,16 +876,23 @@ function toolsView(){
 }
 function personCard(p,t,i){
  const info=[p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
+ const title=[p.title,p.rank,workUnits[t].showSpecialties?p.specialty:''].filter(Boolean).join(' · ');
  return `<button type="button" aria-haspopup="dialog" data-do="person" data-team="${t}" data-i="${i}" data-model="${esc(p.model)}" class="person p${i}">
-   <b>${esc(p.name)}</b><small>${esc(p.model)}</small><span>${esc([p.title,p.rank].filter(Boolean).join(' · '))}</span><span>${esc(info)}</span>
+   <b>${esc(p.name)}</b><small>${esc(p.model)}</small><span>${esc(title)}</span><span>${esc(info)}</span>
  </button>`;
 }
 function unitChart(unit,t){
- const groups=new Set(unit.staff.filter((p,i)=>i&&!p.webRole).map(p=>p.group));
- return `<section${unit.webTeam?' class="web-parent"':''}>
+ const groups=new Map();
+ unit.staff.forEach((p,i)=>{
+   if(p.webRole||(!i&&!unit.showSpecialties))return;
+   if(!groups.has(p.group))groups.set(p.group,[]);
+   groups.get(p.group).push(personCard(p,t,i));
+ });
+ const classes=[unit.webTeam&&'web-parent',unit.showSpecialties&&'specialties'].filter(Boolean).join(' ');
+ return `<section class="${classes}">
    <h2>${esc(unit.name)}<small>${unit.staff.length}명</small></h2>
-   ${personCard(unit.staff[0],t,0)}
-   ${[...groups].map(group=>`<h3>${esc(group)}</h3>${unit.staff.map((p,i)=>p.group===group?personCard(p,t,i):'').join('')}`).join('')}
+   ${unit.showSpecialties?'':personCard(unit.staff[0],t,0)}
+   ${[...groups].map(([group,cards])=>`<h3>${esc(group)}</h3>${cards.join('')}`).join('')}
  </section>`;
 }
 function webGroup(unit,t){
@@ -953,20 +961,27 @@ function editRow(k,old={},preset={}){
  const r={date:today,team:ui.team!==''?Number(ui.team):deal?0:company.portfolio.find(p=>p.name===project)?.team??0,project,stage:0,log:[],replies:[],amount:0,...old,...preset};
  const intake=(t,name)=>intakeIndex(workUnits[t],company.portfolio.find(p=>p.name===name&&p.team===t));
  if(task){
-   if(!old.id)r.flow='specialist';
+   if(!old.id){r.flow='specialist';r.roster=workUnits[r.team].roster}
    r.worker=r.worker==null&&!old.id?intake(r.team,r.project):workerIndex(workUnits[r.team],r.worker);
  }
+ const legacy=task&&usesLegacyStaff(workUnits[r.team],r);
  const workers=(t,worker)=>{
    const unit=workUnits[t];
    const names=unit.staff.map(p=>p.name+' · '+p.specialty+' · '+p.model);
+   if(legacy&&t===r.team){
+     worker=names.length;
+     names.push(staffFor(r,0).name+' · 기존 담당 및 검토 순서 유지');
+   }
    return selectField('worker',alt('실행 담당','누가 맡을까요?'),names,worker,true);
  };
- const changed=d=>r.team!==Number(d.team)||r.worker!==Number(d.worker)||['title','notes','source','project'].some(key=>(r[key]||'')!==d[key]);
+ const sameOwner=d=>r.team===Number(d.team)&&Number(d.worker)===(legacy?workUnits[r.team].staff.length:r.worker);
+ const changed=d=>!sameOwner(d)||['title','notes','source','project'].some(key=>(r[key]||'')!==d[key]);
  const assignment=d=>{
-   const team=Number(d.team),worker=Number(d.worker);
-   const flow=r.team===team&&r.worker===worker?r.flow:'specialist';
+   const team=Number(d.team),same=sameOwner(d);
+   const worker=same?r.worker:Number(d.worker);
+   const flow=same?r.flow:'specialist';
    const delegated=d.routeMode==null?r.delegated===true&&!changed(d):d.routeMode==='1';
-   return {team,worker,flow,delegated:flow==='specialist'&&delegated};
+   return {team,worker,roster:same?r.roster:workUnits[team].roster,flow,delegated:flow==='specialist'&&delegated};
  };
  const fields=`${input("title",deal?alt("구단 · 거래처","어떤 팀인가요?"):doc?alt("문서 제목","무엇을 허락받을까요?"):alt("업무명","어떤 일을 할까요?"),r.title,'required maxlength="120"')}
  <div class="form-grid">${selectField('project',alt('사업','어느 일인가요?'),[...new Set([...company.options.projects,r.project])],r.project)}${selectField('team',alt('주관 부서','어느 팀이 맡나요?'),workUnits.map(u=>u.name),r.team,true)}</div>
@@ -1049,7 +1064,7 @@ function promptFor(r,step){
 function relatedWork(r){
  const owner=staffFor(r,0);
  const linked=store.list('tasks').filter(x=>x.id===r.parentId||x.parentId===r.id);
- const choices=workUnits.map((u,t)=>`<optgroup label="${esc(u.name)}">${u.staff.map((p,i)=>p===owner?'':`<option value="${t}/${i}">${esc(p.name)} · ${esc(p.specialty)}</option>`).join('')}</optgroup>`).join('');
+ const choices=workUnits.map((u,t)=>`<optgroup label="${esc(u.name)}">${u.staff.map((p,i)=>p.name===owner.name?'':`<option value="${t}/${i}">${esc(p.name)} · ${esc(p.specialty)}</option>`).join('')}</optgroup>`).join('');
  return `<details class="handoff" name="record-section">
   <summary>협업·후속 업무${linked.length?' · 연결 '+linked.length+'건':''}</summary>
   ${linked.map(x=>operate('detail',(x.id===r.parentId?'원 업무':'후속')+' · '+esc(x.title)+' · '+esc(facts(x,'tasks')),`data-k="tasks" data-id="${esc(x.id)}"`)).join('')}
@@ -1205,7 +1220,7 @@ document.addEventListener('click',async e=>{
    const u=workUnits[team],p=u.staff[i];
    const txt=roleInstructions(u,p);
    const dept=[u.name,p.group].join(' / ');
-   const info=[p.title,p.rank,p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
+   const info=[p.title,p.rank,u.showSpecialties?p.specialty:'',p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
    openPanel(p.name+' · '+p.model,`<div class="org-profile">
      <p>${esc(dept)}</p><p>${esc(info)}</p>
      <dl><dt>담당 업무</dt><dd>${esc(p.roles)}</dd>
@@ -1370,7 +1385,7 @@ $('#tabs').onkeydown=e=>{
 
 async function start() {
   try {
-    const res = await fetch('data/company.json?v=coogpt1');
+    const res = await fetch('data/company.json?v=deep7');
     if (!res.ok) throw new Error(String(res.status));
     company = await res.json();
     workUnits = assignmentUnits(company);

@@ -9,19 +9,20 @@ function memoryStorage(){
  return {getItem:k=>map.get(k)??null, setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
 }
 import {assignmentUnits,dailyPlan,briefing,taskStaff,taskStep,roleInstructions,taskRoute,intakeIndex} from '../assets/operations.mjs';
-test("existing department and staff keys stay stable and each role has a reviewer",async()=>{
+test("department keys and previous staff keys stay stable and each active role has a reviewer",async()=>{
  const {units,options,ceo,executive,portfolio,directReport}=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
  const original=[['박서윤','서진우','최유나','김태훈'],['엘레나 로시','마테오','이소은','장현준'],
-  ['윤성호','윤태성','정하린','루카 모레티'],['한도윤','강현우','이도현','강민지','정유진','김태오']];
- assert.deepEqual(units.map(u=>u.staff.length),[5,5,5,8]);
+  ['윤성호','윤태성','정하린','루카 모레티','장우진'],['한도윤','강현우','이도현','강민지','정유진','김태오']];
+ assert.deepEqual(units.map(u=>u.staff.length),[5,5,7,8]);
  for(const [i,unit] of units.entries()){
   const {staff}=unit;
-  assert.deepEqual(staff.slice(0,original[i].length).map(p=>p.name),original[i]);
+  assert.deepEqual((unit.legacyStaff||staff).slice(0,original[i].length).map(p=>p.name),original[i]);
   assert.equal(staff[intakeIndex(unit)].name,unit.intake);
   for(const [worker,p] of staff.entries()){
    assert(p.title&&p.age>=18&&p.gender&&p.group&&p.specialty&&p.roles&&p.deliverable&&p.handoff);
-   if(worker>=original[i].length||p.webRole)assert(['Claude','GPT'].includes(p.model)&&p.nationality);
-   const task={worker,flow:'specialist',stage:0},route=taskRoute(unit,task);
+   if(i!==2||worker!==0)assert(['Claude','GPT'].includes(p.model));
+   if(!original[i].includes(p.name)||p.webRole||p.name==='장우진')assert(p.nationality);
+   const task={worker,roster:unit.roster,flow:'specialist',stage:0},route=taskRoute(unit,task);
    assert.equal(taskStaff(unit,task),p);
    assert.equal(taskStaff(unit,task,1).name,p.reviewer);
    const names=route.filter(step=>step<3).map(step=>taskStaff(unit,task,step).name);
@@ -33,13 +34,58 @@ test("existing department and staff keys stay stable and each role has a reviewe
    assert([p.name,p.deliverable,p.handoff,p.reviewer].every(s=>text.includes(s)));
   }
  }
- assert.deepEqual(portfolio.map(b=>units[b.team].staff[intakeIndex(units[b.team],b)].name),['임서연','이소은','윤태성','이도현']);
+ assert.deepEqual(portfolio.map(b=>units[b.team].staff[intakeIndex(units[b.team],b)].name),['임서연','이소은','마르코 비달','이도현']);
  const tech=units[3];
  assert.equal(tech.webTeam.name,'웹개발·운영팀');
  assert.deepEqual(tech.staff.filter(p=>p.webRole).map(p=>p.name),['정유진','김태오','박준혁']);
  assert.deepEqual(new Set(options.owners),new Set([ceo,executive.name,directReport.name,...units.flatMap(u=>u.staff.map(p=>p.name))]));
- assert.equal(options.owners.length,26);
+ assert.equal(options.owners.length,28);
  assert.equal(units[0].staff[3].title,'사업운영 담당');
+});
+test('only the DEEP chief uses three models and all five coaching groups have distinct assignments',async()=>{
+ const company=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
+ const deep=company.units[2],staff=deep.staff;
+ const people=[company.executive,company.directReport,...company.units.flatMap(u=>u.staff)];
+ assert.deepEqual(people.filter(p=>/gemini/i.test(p.model)).map(p=>p.name),['마르코 비달']);
+ assert.deepEqual(people.filter(p=>p.model==='Claude').map(p=>p.name),['박서윤','엘레나 로시','임서연','한도윤','정유진','배소현']);
+ for(const name of ['최유나','김태훈','이소은','장현준','루카 모레티','이도현','강민지']){
+  assert.equal(people.find(p=>p.name===name).model,'GPT');
+ }
+ assert.equal(deep.legacyStaff.find(p=>p.name==='정하린').model,'GPT');
+ assert.deepEqual(staff.map(p=>[p.group,p.title,p.specialty]),[
+  ['총괄','수석코치','총괄·미디어 칼럼'],['분석','분석코치','분석총괄'],['분석','분석코치','영상분석'],
+  ['훈련','훈련코치','팀훈련'],['훈련','훈련코치','개인훈련'],['데이터','데이터 담당','경기·훈련 데이터'],['피지오','피지오','피지컬·스포츠의학']
+ ]);
+ assert.deepEqual(staff.map(p=>p.name),['마르코 비달','윤태성','루카 모레티','이케르 나바로','사토 렌','장우진','마티아스 켈러']);
+ assert.equal(staff[0].model,'GPT & CLAUDE & GEMINI');
+ assert(staff.slice(1).every(p=>p.model==='GPT'));
+ assert.deepEqual([0,3,4,6].map(i=>staff[i].nationality),['스페인','스페인','일본','독일']);
+ assert(staff.every(p=>p.gender==='남'));
+ assert.match(roleInstructions(deep,staff[0]),/선수 경력 없이.*미디어.*칼럼/);
+ assert.match(roleInstructions(deep,staff[6]),/베테랑 피지컬 트레이너.*스포츠의학/);
+ const {legacyStaff,...active}=deep;
+ assert.doesNotMatch(JSON.stringify([active,company.governance,company.portfolio,company.options.owners,company.units[1]]),/정하린|윤성호|영상 PD|장우진이 편집/);
+});
+test('DEEP backups keep their original assignees, reviewers and head until reassignment',async()=>{
+ const company=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
+ const deep=company.units[2],date='2026-12-13',store=createStore(memoryStorage());
+ const old=deep.legacyStaff.map((_,worker)=>({id:'old-'+worker,team:2,worker,flow:'specialist',date,stage:0,title:'기존 업무',log:[],replies:[],amount:0}));
+ const tasks=[...old,{...old[0],id:'new',roster:deep.roster}];
+ store.workspace({tasks});
+ const saved=store.exportAll();store.clear();store.restoreAll(saved);
+ assert.deepEqual(store.list('tasks'),tasks);
+ for(const t of old){
+  assert.equal(taskStaff(deep,t),deep.legacyStaff[t.worker]);
+  assert.equal(taskStaff(deep,t,1).name,deep.legacyStaff[t.worker].reviewer);
+  assert.equal(taskStaff(deep,t,2).name,'윤성호');
+  assert.equal(taskStaff(deep,{...t,flow:undefined},1).name,'윤태성');
+  assert.deepEqual(taskRoute(deep,t),t.worker===0?[0,1,3,4]:[0,1,2,3,4]);
+ }
+ assert.equal(taskStaff(deep,{},0).name,'정하린');
+ const plan=dailyPlan(store.state,company,date);
+ assert.deepEqual(plan.groups[2].loads,[1,1,1,0,0,1,0]);
+ assert.equal(plan.groups[2].former,2);
+ assert.match(briefing(plan,company),/마르코 비달 총괄/);
 });
 test('the COO reviews direct reports without adding a department or a second approval',async()=>{
  const company=JSON.parse(await readFile(new URL('../data/company.json',import.meta.url)));
@@ -125,7 +171,7 @@ test('the current stage determines workload for all specialists, including revie
  s.workspace({tasks});const saved=s.exportAll();s.clear();s.restoreAll(saved);
  assert.deepEqual(s.state.tasks,tasks);
  const plan=dailyPlan(s.state,company,date);
- assert.deepEqual(plan.groups.map(g=>g.loads),[[1,0,0,0,0],[0,0,0,0,1],[0,0,0,0,1],[1,0,0,0,1,0,1,1]]);
+ assert.deepEqual(plan.groups.map(g=>g.loads),[[1,0,0,0,0],[0,0,0,0,1],[0,0,0,0,0,1,0],[1,0,0,0,1,0,1,1]]);
  assert.deepEqual(taskRoute(company.units[0],tasks[4]),[0,1,3,4]);
  assert.match(briefing(plan,company),/박준혁/);
 });
@@ -145,7 +191,8 @@ test('operations lead, workload distribution and briefing privacy',async()=>{
  const meeting={date,owner:company.ceo,time:'12:30',title:'비공개 약속',notes:'개인 메모',status:'todo'};
  const plan=dailyPlan({tasks:[task,{...task,stage:3},{...task,stage:4}],schedules:[meeting,{...meeting},{...meeting,status:'done'}],docs:[{...task,stage:1}],deals:[]},company,date);
  assert.equal(plan.overdue,1);assert.equal(plan.decisions.length,2);
- assert.deepEqual(plan.groups[2].loads,[0,0,1,0,0]);
+ assert.deepEqual(plan.groups[2].loads,[0,0,0,0,0,0,0]);
+ assert.equal(plan.groups[2].former,1);
  assert.equal(plan.meetings.length,2);assert(plan.meetings.every(s=>s.conflict));
  assert(!briefing(plan,company).includes('비공개'));
  const optIn=briefing(plan,company,true);assert(optIn.includes(task.title));assert(!optIn.includes(meeting.title));assert(!optIn.includes(meeting.notes));

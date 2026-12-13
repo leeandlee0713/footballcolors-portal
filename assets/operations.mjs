@@ -5,8 +5,8 @@ export function assignmentUnits({units,executive,directReport}){
     supervisor:{...executive,group:'전사 운영',roles:executive.roles.join(' · ')}
   }];
 }
-export function workerIndex(unit, index) {
-  return Number.isInteger(index) && index >= 0 && unit.staff[index] ? index : unit.supervisor ? 0 : 2;
+export function workerIndex(unit, index, staff=unit.staff) {
+  return Number.isInteger(index) && index >= 0 && staff[index] ? index : unit.supervisor ? 0 : 2;
 }
 
 export function intakeIndex(unit, project) {
@@ -15,23 +15,29 @@ export function intakeIndex(unit, project) {
   return index < 0 ? workerIndex(unit) : index;
 }
 
+// Tasks saved before the DEEP reorganization use the previous numeric staff keys.
+export function usesLegacyStaff(unit, task) {
+  return !!unit.legacyStaff && !task.roster;
+}
+
 export function taskStaff(unit, task, step = task.stage) {
-  const owner = unit.staff[workerIndex(unit, task.worker)];
+  const staff = usesLegacyStaff(unit, task) ? unit.legacyStaff : unit.staff;
+  const owner = staff[workerIndex(unit, task.worker, staff)];
   if (step === 0) return owner;
   if (unit.supervisor) return unit.supervisor;
   if (step === 1) {
-    if (task.flow === 'specialist') return unit.staff.find(p => p.name === owner.reviewer);
+    if (task.flow === 'specialist') return staff.find(p => p.name === owner.reviewer);
     // Earlier tasks recorded a different reviewer. Keep both pending work and history intact.
-    if (owner.webRole) return unit.staff.find(p => p.webRole && p !== owner);
-    return unit.staff[1];
+    if (owner.webRole) return staff.find(p => p.webRole && p !== owner);
+    return staff[1];
   }
-  return unit.staff[0];
+  return staff[0];
 }
 
 export function taskRoute(unit, task) {
   if (!unit.supervisor && task.flow !== 'specialist') return [0,1,2,3,4];
   if (task.delegated === true) return [0,1,4];
-  const head = unit.supervisor || unit.staff[0];
+  const head = taskStaff(unit, task, 2);
   return [taskStaff(unit,task,0), taskStaff(unit,task,1)].includes(head)
     ? [0,1,3,4] : [0,1,2,3,4];
 }
@@ -45,9 +51,10 @@ export function taskStep(unit, task, step = task.stage) {
 }
 
 export function roleInstructions(unit, person) {
-  const team=person.title.startsWith(person.group)?unit.name:unit.name+' '+person.group;
+  const team=unit.showSpecialties||person.title.startsWith(person.group)?unit.name:unit.name+' '+person.group;
   return [
     `풋볼컬러스 ${team} ${person.title} ${person.name}${person.rank?' '+person.rank:''}(${person.model}) 역할을 맡아 주세요.`,
+    ...(unit.showSpecialties ? [`전문 분야 — ${person.specialty} · ${[person.nationality,person.gender,person.age+'세'].filter(Boolean).join(' · ')}`] : []),
     `담당 업무 — ${person.roles}`,
     `결과물 — ${person.deliverable}`,
     `검토 요청 — ${person.reviewer}에게 확인할 항목과 근거를 정리하세요. ${person.handoff}`,
@@ -67,8 +74,10 @@ export function dailyPlan({tasks,schedules,docs,deals},company,date){
   const meetings=calendar.map(r=>({...r,conflict:!!r.time&&calendar.some(other=>other!==r&&other.time===r.time)}));
   const groups=assignmentUnits(company).map((unit,i)=>{
     const open=active.filter(r=>r.team===i).sort(ordered);
-    const loads = unit.staff.map(p => open.filter(r => taskStaff(unit,r) === p).length);
-    return {unit,team:i,open,loads,late:open.filter(r=>r.date<date).length};
+    const assignees = open.map(r => taskStaff(unit,r).name);
+    const loads = unit.staff.map(p => assignees.filter(name => name === p.name).length);
+    const former = open.length - loads.reduce((sum,n)=>sum+n,0);
+    return {unit,team:i,open,loads,former,late:open.filter(r=>r.date<date).length};
   });
   const follow=deals.filter(r=>r.stage<4&&r.date<=date).sort(ordered);
   const direct=groups.pop();
