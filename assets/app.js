@@ -21,6 +21,7 @@ import {
 import { createStore, STORAGE_KEY } from "./store.mjs?v=direct1";
 
 import { homepage, toolList } from "./home.mjs?v=accordion1";
+import { marketTabs, marketBoard, mountResearch, forgetResearch, readReportLink } from "./market.mjs";
 import { vault } from "./vault.mjs";
 
 import { idIssuers, normalizeLedger } from "./core.mjs";
@@ -763,8 +764,12 @@ function recordButton(k,r){
  return `<button class="record" data-do="detail" data-k="${k}" data-id="${esc(r.id)}"><span class="small">${esc(projectName(r.project))} · ${esc(facts(r,k))}</span><strong>${esc(r.title)}</strong><span class="small ${late?'late':''}">${late?'기한 지남 · ':''}${esc(r.date)} ${r.amount?' · '+formatWon(r.amount):''}</span></button>`;
 }
 function board(k){
+ if(k==='tasks'){
+   const section=marketBoard(link);
+   if(section)return section;
+ }
  let items=store.list(k).filter(x=>(!ui.project||ui.project===projectName(x.project))&&(!ui.team||String(x.team)===ui.team)).sort((a,b)=>a.date.localeCompare(b.date));
- return `<div class="flex bar"><div class="filters">${pick('project',[...new Set([...company.options.projects,...store.list(k).map(x=>projectName(x.project)).filter(Boolean)])],'모든 사업')}${pick('team',workUnits.map(x=>x.name),'모든 부서')}</div>${fresh(k)}</div>
+ return `${k==='tasks'?marketTabs(link):''}<div class="flex bar"><div class="filters">${pick('project',[...new Set([...company.options.projects,...store.list(k).map(x=>projectName(x.project)).filter(Boolean)])],'모든 사업')}${pick('team',workUnits.map(x=>x.name),'모든 부서')}</div>${fresh(k)}</div>
  <p class="note">${ui.easy?({tasks:"일을 누르고 AI에게 보낼 말을 복사해요. 답을 받아 적으면 다음 사람에게 넘길 수 있어요.",docs:"글을 다 쓰고 허락을 요청하세요. 결정은 대표가 직접 기록해요.",deals:"다음에 먼저 연락할 팀부터 보여요. 아직 받지 않은 돈은 장부에 적지 않아요."})[k]:({tasks:'각 업무를 열어 AI별 요청문을 복사하고 받은 결과를 저장합니다. AI에 자동 전송되지 않습니다.',deals:'다음 연락일 순으로 정렬합니다. 예상 금액은 매출과 별도입니다.',docs:'대표가 직접 결정을 기록합니다. 승인된 지출은 지급 후 장부에 한 번만 반영하세요.'})[k]}</p>
  <div class="board kind-${k}">${stages[k].map((s,i)=>{
  const rows=items.filter(x=>x.stage===i);
@@ -1186,7 +1191,7 @@ function wipe(){
 }
 async function lock(){
  if(!(await safe.close())){toast('저장 실패. 먼저 백업 파일을 내려받으세요.');return}
- store=null;wipe();render();
+ forgetResearch();store=null;wipe();render();
 }
 function startAssignment(team,worker){
  const p=workUnits[team].staff[worker];
@@ -1355,6 +1360,11 @@ function render(){
  <div class="canvas"><div class="pagehead"><h1>${label(ui.route)}</h1><span>${today.replaceAll('-','.')}　·　<a href="#/${ui.easy?'':'easy/'}${ui.route}">${alt('쉽게 보기','업무용 보기')} ↗</a></span></div>
  ${ui.easy?`<p class="tip">${helpers[ui.route]}</p>${simpleGuide(ui.route)}`:ui.route==='dashboard'?`<p class="note">${safe.protected?'브라우저 보관함 요약입니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.':'이 요약에는 브라우저 기록만 표시됩니다. 노션 기록은 일정과 재정장부 메뉴에서 확인하세요.'}</p>`:''}
  ${connectedView()}</div></div>`;
+ if(ui.route==='tasks'){
+   if(main.querySelector('.market-section'))$('.pagehead a').href=location.hash.replace(/^#\/(easy\/)?tasks\//,ui.easy?'#/tasks/':'#/easy/tasks/');
+   const root=main.querySelector('[data-research]');
+   if(root)mountResearch(root);
+ }
  if(ui.route==='manual')mountLexicon($('#lexicon'),{esc,link,label});
  if(ui.route==='ledger')$('.pagehead a').href='#/'+(ui.easy?'':'easy/')+ledgerPath(ui.ledgerView);
  if(ui.route==='schedule'){
@@ -1365,12 +1375,14 @@ function render(){
 }
 async function onRoute(){
  today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+ readReportLink();
  const parts=location.hash.replace(/^#\/?/,'').split('/');
  const easy=parts[0]==='easy',id=easy?parts[1]||'dashboard':parts[0];
  if(!Object.hasOwn(views,id)&&safe.protected&&!safe.locked){
   if(!await safe.close()){toast('저장을 마치지 못했습니다. 기록을 먼저 백업하세요.');return}
   store=null;
  }
+ if(id!=='tasks')forgetResearch();
  wipe();
  const view=parts[easy?2:1];
  ui.ledgerView=id==='ledger'&&Object.hasOwn(ledgerViews,view)?view:'list';
