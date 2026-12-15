@@ -50,11 +50,15 @@ export function taskStep(unit, task, step = task.stage) {
   return `${person.name} · ${person.model} ${role[step]}`;
 }
 
+export function profileDetails(person) {
+  return [person.nationality, person.gender, person.age && person.age+'세'].filter(Boolean).join(' · ');
+}
+
 export function roleInstructions(unit, person) {
   const team=unit.showSpecialties||person.title.startsWith(person.group)?unit.name:unit.name+' '+person.group;
   return [
     `풋볼컬러스 ${team} ${person.title} ${person.name}${person.rank?' '+person.rank:''}(${person.model}) 역할을 맡아 주세요.`,
-    ...(unit.showSpecialties ? [`전문 분야 — ${person.specialty} · ${[person.nationality,person.gender,person.age+'세'].filter(Boolean).join(' · ')}`] : []),
+    ...(unit.showSpecialties ? [`전문 분야 — ${[person.specialty,profileDetails(person)].filter(Boolean).join(' · ')}`] : []),
     `담당 업무 — ${person.roles}`,
     `결과물 — ${person.deliverable}`,
     `검토 요청 — ${person.reviewer}에게 확인할 항목과 근거를 정리하세요. ${person.handoff}`,

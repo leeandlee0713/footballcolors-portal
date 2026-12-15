@@ -686,7 +686,7 @@ document.addEventListener("input", (ev) => {
 
 /* ── 라우팅과 렌더 ──────────────────────────────────────── */
 
-import { assignmentUnits, dailyPlan, briefing, taskStaff, taskStep, roleInstructions, taskRoute, workerIndex, intakeIndex, usesLegacyStaff } from "./operations.mjs?v=deep7";
+import { assignmentUnits, dailyPlan, briefing, taskStaff, taskStep, roleInstructions, taskRoute, workerIndex, intakeIndex, usesLegacyStaff, profileDetails } from "./operations.mjs?v=org8";
 const modules=[
  ["dashboard","대시보드","오늘 할 일","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
  ["tasks","업무 보드","일 나누기","M3 4h18v16H3zM8 4v16m6-16v16"],
@@ -880,10 +880,10 @@ function toolsView(){
  return `<div class="office-tools">${toolList(company.toolGroups,esc)}</div><h2>사업과 역할</h2>${rolesList()}`;
 }
 function personCard(p,t,i){
- const info=[p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
+ const info=profileDetails(p);
  const title=[p.title,p.rank,workUnits[t].showSpecialties?p.specialty:''].filter(Boolean).join(' · ');
  return `<button type="button" aria-haspopup="dialog" data-do="person" data-team="${t}" data-i="${i}" data-model="${esc(p.model)}" class="person p${i}">
-   <b>${esc(p.name)}</b><small>${esc(p.model)}</small><span>${esc(title)}</span><span>${esc(info)}</span>
+   <b>${esc(p.name)}</b><small>${esc(p.model)}</small><span>${esc(title)}</span>${info?`<span class="bio">${esc(info)}</span>`:''}
  </button>`;
 }
 function unitChart(unit,t){
@@ -1225,7 +1225,7 @@ document.addEventListener('click',async e=>{
    const u=workUnits[team],p=u.staff[i];
    const txt=roleInstructions(u,p);
    const dept=[u.name,p.group].join(' / ');
-   const info=[p.title,p.rank,u.showSpecialties?p.specialty:'',p.nationality,p.gender,p.age+'세'].filter(Boolean).join(' · ');
+   const info=[p.title,p.rank,u.showSpecialties?p.specialty:'',profileDetails(p)].filter(Boolean).join(' · ');
    openPanel(p.name+' · '+p.model,`<div class="org-profile">
      <p>${esc(dept)}</p><p>${esc(info)}</p>
      <dl><dt>담당 업무</dt><dd>${esc(p.roles)}</dd>
@@ -1397,7 +1397,7 @@ $('#tabs').onkeydown=e=>{
 
 async function start() {
   try {
-    const res = await fetch('data/company.json?v=deep7');
+    const res = await fetch('data/company.json?v=org8');
     if (!res.ok) throw new Error(String(res.status));
     company = await res.json();
     workUnits = assignmentUnits(company);

@@ -42,22 +42,26 @@ async function run(width,height){
  await page.goto(base+'#/org');
  await chart.waitFor();
  assert.deepEqual(await chart.locator('h3').allTextContents(),['총괄','분석','훈련','데이터','피지오']);
- assert.deepEqual(await chart.locator('.person b').allTextContents(),deep.staff.map(p=>p.name));
- assert.equal(await page.locator('.person[data-model*="gemini" i]').count(),1);
+ assert.deepEqual(await chart.locator('.person b').allTextContents(),[0,1,2,7,3,4,5,6].map(i=>deep.staff[i].name));
+ assert.equal(await page.locator('.person[data-model="GPT"]').count(),27);
+ assert.equal(await page.locator('.person:not([data-model="GPT"])').count(),0);
+ assert.match(await page.locator('.executive-row').innerText(),/GPT/);
+ assert.doesNotMatch(await page.locator('.org-page').innerText(),/gemini|claude|undefined|null/i);
  assert(!/윤성호|정하린/.test(await page.locator('.org-page').innerText()));
  await checkFit('html,.tree,.specialties,.specialties .person');
  if(process.env.SCREENSHOTS){
   await page.screenshot({path:join(process.env.SCREENSHOTS,'deep-'+width+'.png'),fullPage:true,clip:await chart.boundingBox()});
  }
  for(const [i,p] of deep.staff.entries()){
-  assert((await cards.nth(i).innerText()).includes(p.specialty));
-  await cards.nth(i).click();
+  const card=chart.locator('.person[data-i="'+i+'"]');
+  assert((await card.innerText()).includes(p.specialty));
+  await card.click();
   const prompt=await panel.locator('.org-profile textarea').inputValue();
   assert([p.model,p.name,p.specialty,p.roles,p.handoff].every(field=>prompt.includes(field)));
   await checkFit('#panel,#panel form,.org-profile');
   await panel.locator('[data-do=assign]').click();
   assert.equal(await panel.locator('select[name=worker]').inputValue(),String(i));
-  assert.equal(await panel.locator('select[name=worker] option').count(),7);
+  assert.equal(await panel.locator('select[name=worker] option').count(),8);
   const steps=await panel.locator('.route-preview').textContent();
   assert(steps.startsWith(p.name+' → '+p.reviewer));
   assert.equal(steps.split(deep.staff[0].name).length,2);
@@ -71,7 +75,7 @@ async function run(width,height){
  assert.equal(created.roster,deep.roster);
  await page.goto(base+'#/tasks');
  await page.getByText(created.title,{exact:true}).click();
- assert.match(await panel.locator('#prompt').inputValue(),/마르코 비달.*GPT & CLAUDE & GEMINI/);
+ assert.match(await panel.locator('#prompt').inputValue(),/마르코 비달.*GPT/);
  await checkFit('#panel,.steps,.steps span');
  await close();
  const editOld=async()=>{
@@ -97,13 +101,27 @@ async function run(width,height){
  await page.goto(base+'#/operations');
  await page.locator('.dispatch').waitFor();
  const delegates=page.locator('.dispatch [data-do=delegate][data-team="2"]');
- assert.equal(await delegates.count(),7);
- assert.deepEqual(await delegates.locator('small').allTextContents(),['1건','0건','1건','0건','0건','0건','0건']);
+ assert.equal(await delegates.count(),8);
+ assert.deepEqual(await delegates.locator('small').allTextContents(),['1건','0건','1건','0건','0건','0건','0건','0건']);
  await page.goto(base+'#/easy/org');
  await chart.waitFor();
- assert.equal(await cards.count(),7);
+ assert.equal(await cards.count(),8);
+ await cards.filter({hasText:'마이클 세트피스'}).click();
+ assert.doesNotMatch(await panel.innerText(),/undefined|null/);
+ await panel.locator('[data-do=assign]').click();
+ await panel.locator('[name=title]').fill('세트피스 테스트');
+ await panel.getByRole('button',{name:'저장',exact:true}).click();
+ await panel.waitFor({state:'hidden'});
+ await page.reload();
+ await chart.waitFor();
+ const saved=(await tasks()).find(t=>t.title==='세트피스 테스트');
+ assert.equal(saved.worker,7);
+ assert.equal(saved.roster,deep.roster);
+ await page.goto(base+'#/tasks');
+ await page.getByText(saved.title,{exact:true}).click();
+ assert.match(await panel.locator('#prompt').inputValue(),/마이클 세트피스.*GPT/);
  assert.deepEqual(errors,[]);
- console.log('PASS',width,height,'five groups, seven profiles, request text, assignments, preserved previous task, explicit reassignment, reload, workload, easy view');
+ console.log('PASS',width,height,'five groups, eight profiles, request text, assignments, preserved previous task, explicit reassignment, reload, workload, easy view');
  await page.close();
 }
 try{

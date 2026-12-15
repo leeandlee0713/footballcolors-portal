@@ -151,12 +151,10 @@ summary{cursor:pointer;font-weight:680}#panel .small{font-size:13px}.pre{white-s
 .person small{margin:0;font-size:12px;font-weight:650;justify-self:end}
 .person b{font-size:17px;letter-spacing:-.035em}
 .person>span{font-size:13px;color:var(--text-2);font-weight:500;letter-spacing:-.02em}
-.person>span:last-child{justify-self:end;color:var(--text-3);font-size:12px;white-space:nowrap;font-weight:450}
-.person[data-model=Claude] small{color:#a33e09}
+.person>span.bio{justify-self:end;color:var(--text-3);font-size:12px;white-space:nowrap;font-weight:450}
 .person[data-model=GPT] small{color:#00654e}
 .specialties .person>span{grid-column:1/-1}
-.specialties .person>span:last-child{justify-self:start}
-.specialties .person[data-model*="&"] small{grid-column:1/-1;justify-self:start;color:#584096}
+.specialties .person>span.bio{justify-self:start}
 .steps span{min-width:0;overflow-wrap:anywhere}
 .person:hover,.person:focus-visible{border-color:#7089de;background:#f0f4ff}
 @container (max-width:235px){
@@ -170,7 +168,7 @@ summary{cursor:pointer;font-weight:680}#panel .small{font-size:13px}.pre{white-s
 .web-intro p{font-size:14px;line-height:1.52;margin:0;color:#30455d;word-break:keep-all}
 .web-group .person{border-color:#c5d4e9;grid-template-columns:1fr;text-align:center;justify-items:center}
 .web-group .person small{grid-row:1}
-.web-group .person small,.web-group .person>span:last-child{justify-self:center}
+.web-group .person small,.web-group .person>span.bio{justify-self:center}
 .web-group .person:is(:hover,:focus-visible){border-color:#365f99;background:#f8fbff}
 .org-block{margin:0}
 .org-block h2{font-size:24px;letter-spacing:-.04em;margin:0;scroll-margin-top:124px}
@@ -225,7 +223,7 @@ summary{cursor:pointer;font-weight:680}#panel .small{font-size:13px}.pre{white-s
  .web-group{grid-template-columns:minmax(0,1fr);gap:10px;padding:16px 10px 10px}
  .web-group .person{grid-template-columns:minmax(0,1fr) auto;text-align:left;justify-items:start}
  .web-group .person small{grid-row:auto}
- .web-group .person small,.web-group .person>span:last-child{justify-self:end}
+ .web-group .person small,.web-group .person>span.bio{justify-self:end}
  .web-intro{padding:0 6px}
  .person{padding-block:11px}
  .org-profile textarea{font-size:16px}
