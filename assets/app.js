@@ -21,7 +21,7 @@ import {
 import { createStore, STORAGE_KEY } from "./store.mjs?v=direct1";
 
 import { homepage, toolList } from "./home.mjs?v=accordion1";
-import { marketTabs, marketBoard, mountResearch, forgetResearch, readReportLink } from "./market.mjs";
+import { marketTabs, marketBoard, mountResearch, forgetResearch, readReportLink } from "./market.mjs?v=2";
 import { vault } from "./vault.mjs";
 
 import { idIssuers, normalizeLedger } from "./core.mjs";
