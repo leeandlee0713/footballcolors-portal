@@ -1,5 +1,10 @@
 // Research notes are separate from personal tasks, exports and approval counts.
-const base='tasks/market', group=base+'/competitors', item=group+'/nextteam';
+import {competitors} from './competitors.mjs';
+const base='tasks/market', group=base+'/competitors';
+const oldSlot=group+'/nextteam';
+const pageFor=company=>group+'/'+company.id;
+const lookup=path=>competitors.find(company=>pageFor(company)===path);
+const numberFor=company=>String(competitors.indexOf(company)+1).padStart(2,'0');
 const route=()=>location.hash.replace(/^#\/(easy\/)?/,'').replace(/\/$/,'');
 // Store only a validated, non-extractable decrypt key. Never persist link text or report data.
 let linkCode='', temporaryKey=null;
@@ -12,10 +17,30 @@ function browserKey(operation,key){
     request.onsuccess=()=>{
       const db=request.result;
       try{
-        const tx=db.transaction('keys',operation==='get'?'readonly':'readwrite');
+        // Migrate the former single-company registration without exporting its key.
+        const tx=db.transaction('keys','readwrite');
         const keys=tx.objectStore('keys');
-        const action=operation==='put'?keys.put(key,item):keys[operation](item);
-        tx.oncomplete=()=>resolve(action.result);
+        let match;
+        if(operation==='get'){
+          const read=keys.get(group);
+          read.onsuccess=()=>{
+            match=read.result;
+            if(match)return;
+            const previous=keys.get(oldSlot);
+            previous.onsuccess=()=>{
+              match=previous.result;
+              if(match){
+                keys.put(match,group);
+                keys.delete(oldSlot);
+              }
+            };
+          };
+        }else{
+          if(operation==='put')keys.put(key,group);
+          else keys.delete(group);
+          keys.delete(oldSlot);
+        }
+        tx.oncomplete=()=>resolve(match);
         tx.onabort=()=>reject(tx.error);
       }catch(error){reject(error)}
       finally{db.close()}
@@ -31,7 +56,7 @@ if(changes)changes.onmessage=({data})=>{
 };
 export function readReportLink(){
   const [path,secret]=location.hash.split('~');
-  if(path.replace(/^#\/(easy\/)?/,'')!==item || !secret)return;
+  if(!secret || !lookup(path.replace(/^#\/(easy\/)?/,'')))return;
   history.replaceState(history.state,'',path);
   linkCode=secret;
 }
@@ -41,34 +66,39 @@ export function marketTabs(link,on=false){
     <a href="${link(base)}" ${on?'aria-current="page"':''}>시장분석</a>
   </nav>`;
 }
-export function marketBoard(link){
-  const path=route();
-  if(![base,group,item].includes(path))return '';
-  const crumb=(id,title)=>id===path?`<strong aria-current="page">${title}</strong>`:`<a href="${link(id)}">${title}</a>`;
+export function marketBoard(link,esc){
+  const path=route(), company=lookup(path);
+  if(path!==base && path!==group && !company)return '';
+  const crumb=(id,title)=>id===path?`<strong aria-current="page">${esc(title)}</strong>`:`<a href="${link(id)}">${esc(title)}</a>`;
   const trail=[crumb(base,'시장분석')];
   if(path!==base)trail.push(crumb(group,'경쟁자분석'));
-  if(path===item)trail.push(crumb(item,'넥스트팀'));
-  const list=path===base;
+  if(company)trail.push(crumb(path,company.name));
+  const row=(id,label,name,summary)=>`
+    <a class="mk-index" href="${esc(link(id))}">
+      <span><small>${esc(label)}</small><b>${esc(name)}</b><span>${esc(summary)}</span></span>
+      <span aria-hidden="true">→</span>
+    </a>`;
+  let content;
+  if(company)content=`<div data-research="${esc(path)}"></div>`;
+  else if(path===base)content=row(group,'분석 자료 '+competitors.length+'건','경쟁자분석','기업별 서비스, 수익 구조, 운영 주체와 법적 쟁점');
+  else content=competitors.map(c=>row(pageFor(c),'기업 분석 '+numberFor(c),c.name,'사업 구조 · 대표 이력 · 관련 사업체 · 풋볼컬러스 시사점')).join('');
   return marketTabs(link,true)+`<section class="market-section">
     <nav aria-label="분석 위치" class="mk-trail">${trail.join('<span aria-hidden="true">/</span>')}</nav>
-    ${path===item?'<div data-research></div>':`
-      <a class="mk-index" href="${link(list?group:item)}">
-       <span><small>${list?'분석 자료 1건':'기업 분석 01'}</small>
-       <b>${list?'경쟁자분석':'넥스트팀'}</b>
-       <span>${list?'기업별 서비스, 수익 구조, 운영 주체와 법적 쟁점':'사업 구조 · 대표 이력 · 관련 사업체 · 풋볼컬러스 시사점'}</span></span>
-       <span aria-hidden="true">→</span>
-      </a>`}
+    ${content}
   </section>`;
 }
 function unlockPanel(root,message=''){
   root.innerHTML=`<form class="mk-locked" autocomplete="off">
-    <small>경쟁자분석 01</small><h2>넥스트팀</h2>
-    <p>처음 한 번만 전용 링크를 열거나 열람 키를 입력하세요. 이후 이 브라우저에서는 보고서가 바로 열립니다.</p>
+    <small></small><h2></h2>
+    <p>이 브라우저에서 처음 한 번만 전용 링크를 열거나 기존 열람 키를 입력하세요. 이후 추가되는 업체까지 모두 바로 열립니다.</p>
     <label for="mk-key">보고서 열람 키</label>
     <div><input type="password" id="mk-key" spellcheck="false" autocapitalize="none" autocomplete="off" required><button type="submit">열기</button></div>
     <p role="status" aria-live="polite"></p>
-    <small>개인 기기에서만 사용하세요. 보고서에서 ‘자동 열람 해제’를 누르면 다시 잠깁니다.</small>
+    <small>개인 기기에서만 사용하세요. ‘자동 열람 해제’를 누르면 이 브라우저의 모든 경쟁자분석이 잠깁니다.</small>
   </form>`;
+  const company=lookup(root.dataset.research);
+  root.querySelector('small').textContent='경쟁자분석 '+numberFor(company);
+  root.querySelector('h2').textContent=company.name;
   const form=root.querySelector('form');
   form.querySelector('[role="status"]').textContent=message;
   form.onsubmit=e=>{
@@ -84,11 +114,29 @@ async function importKey(code){
   const bytes=Uint8Array.from(code.match(/../g),part=>Number.parseInt(part,16));
   return crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
 }
-async function decrypt(key){
-  const result=await fetch(new URL('../data/market-01.enc',import.meta.url),{referrerPolicy:'no-referrer'});
+const decode64=value=>Uint8Array.from(atob(value),ch=>ch.charCodeAt(0));
+async function loadFile(filename){
+  const result=await fetch(new URL('../data/'+filename,import.meta.url),{referrerPolicy:'no-referrer'});
   if(!result.ok)throw Error('load');
-  const data=Uint8Array.from(atob(await result.text()),ch=>ch.charCodeAt(0));
-  const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12));
+  return result.text();
+}
+function openBox(key,encoded,additionalData=new Uint8Array()){
+  const data=decode64(encoded);
+  return crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData},key,data.slice(12));
+}
+async function decrypt(key,company){
+  let clear;
+  if(company.legacy){
+    clear=await openBox(key,await loadFile(company.file));
+  }else{
+    // A publisher can seal a new report with the public key alone.
+    const [keys,file]=await Promise.all([loadFile('market-access.json'),loadFile(company.file)]);
+    const {wrapped,payload}=JSON.parse(file);
+    const secret=await openBox(key,JSON.parse(keys).sealed);
+    const rsa=await crypto.subtle.importKey('pkcs8',secret,{name:'RSA-OAEP',hash:'SHA-256'},false,['unwrapKey']);
+    const contentKey=await crypto.subtle.unwrapKey('raw',decode64(wrapped),rsa,'RSA-OAEP','AES-GCM',false,['decrypt']);
+    clear=await openBox(contentKey,payload,new TextEncoder().encode(company.id));
+  }
   return JSON.parse(new TextDecoder().decode(clear));
 }
 function add(parent,tag,txt,cls){
@@ -105,6 +153,7 @@ function reportView(root,doc,remembered){
   add(text,'h2',doc.title);
   add(text,'p',doc.lead);
   const stop=add(head,'button',remembered?'자동 열람 해제':'잠그기');
+  if(remembered)stop.title='이 브라우저에서 모든 경쟁자분석의 자동 열람을 해제합니다.';
   if(!remembered)add(text,'p','브라우저 저장이 제한되어 다음 방문에는 전용 링크가 필요합니다.');
   stop.onclick=async()=>{
     stop.disabled=true;
@@ -166,7 +215,7 @@ async function openReport(root,code){
     const key=code?await importKey(code):temporaryKey||await browserKey('get').catch(()=>null);
     if(!status.isConnected)return;
     if(!key)return unlockPanel(root);
-    const report=await decrypt(key);
+    const report=await decrypt(key,lookup(root.dataset.research));
     if(!status.isConnected)return;
     let remembered=!temporaryKey;
     if(code){
@@ -182,7 +231,7 @@ async function openReport(root,code){
     if(status.isConnected)reportView(root,report,remembered);
   }catch(error){
     if(!status.isConnected)return;
-    if(error.message==='key'||error.name==='OperationError'){
+    if(error.message==='key'||(code&&error.name==='OperationError')){
       unlockPanel(root,'열람 키를 확인해 주세요.');
     }else{
       status.textContent='자료를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.';

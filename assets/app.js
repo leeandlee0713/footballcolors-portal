@@ -21,7 +21,7 @@ import {
 import { createStore, STORAGE_KEY } from "./store.mjs?v=direct1";
 
 import { homepage, toolList } from "./home.mjs?v=accordion1";
-import { marketTabs, marketBoard, mountResearch, forgetResearch, readReportLink } from "./market.mjs?v=2";
+import { marketTabs, marketBoard, mountResearch, forgetResearch, readReportLink } from "./market.mjs?v=3";
 import { vault } from "./vault.mjs";
 
 import { idIssuers, normalizeLedger } from "./core.mjs";
@@ -765,7 +765,7 @@ function recordButton(k,r){
 }
 function board(k){
  if(k==='tasks'){
-   const section=marketBoard(link);
+   const section=marketBoard(link,esc);
    if(section)return section;
  }
  let items=store.list(k).filter(x=>(!ui.project||ui.project===projectName(x.project))&&(!ui.team||String(x.team)===ui.team)).sort((a,b)=>a.date.localeCompare(b.date));

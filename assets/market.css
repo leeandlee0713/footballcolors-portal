@@ -60,3 +60,4 @@
  .mk-part dl div{break-inside:avoid}
  .mk-head,.mk-head p,.mk-head small{color:black;background:white}
 }
+.mk-index + .mk-index{margin-top:12px}
