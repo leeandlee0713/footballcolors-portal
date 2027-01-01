@@ -1,5 +1,5 @@
 // Optional encrypted local vault. The key only lives in memory.
-import { STORAGE_KEY } from "./store.mjs";
+import { STORAGE_KEY } from "./store.mjs?v=office9";
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b64=a=>Array.from(new Uint8Array(a)).reduce((r,x)=>r+x.toString(16).padStart(2,'0'),'');
 const bytes=s=>new Uint8Array(s.match(/../g).map(n=>parseInt(n,16)));
@@ -27,7 +27,7 @@ export function vault(storage,onError){
   get protected(){return !!key||!!sealed()},
   get busy(){return !!this.saving||failed},
   getItem:()=>cache,
-  removeItem(){this.setItem(STORAGE_KEY,'{"version":2,"tasks":[],"deals":[],"docs":[],"ledger":[],"schedules":[],"pilotsWon":0}')},
+  removeItem(){this.setItem(STORAGE_KEY,'{"version":3,"tasks":[],"deals":[],"docs":[],"schedules":[],"pilotsWon":0}')},
   setItem(_,txt){
    if(this.locked)throw Error("잠김");
    if(!key){put(txt);cache=txt;return}

@@ -1,13 +1,9 @@
-import {passkeyPage,issueChallenge,verifyOwner} from "./passkey.mjs";
-// Football Colors | private Notion bridge. Bundle this entry with both finance modules.
-import {financeIdentity,hash} from "./finance-access.mjs";
-import {vouchers,disclosures} from "./finance.mjs";
-// SOURCES: JSON object with schedule, ledger, accounts, months database IDs.
+// SOURCES: JSON object with the schedule database ID.
+const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),n=>n.toString(16).padStart(2,"0")).join("");
 // DEVICES: comma-separated SHA-256 fingerprints of explicitly enrolled public keys.
 // NOTION_TOKEN: Cloudflare encrypted secret. No record storage, no CORS, no token in browser.
 const enc = new TextEncoder();
 const validID = id => typeof id === "string" && /^[a-f0-9]{32}$/i.test(id.replaceAll("-",""));
-const clean = id => id.replaceAll("-","");
 const stop = (message, status=400) => { throw Object.assign(new Error(message),{status, known:true}) };
 const conflict = () => stop("노션에서 먼저 변경된 항목입니다. 편집을 닫고 새로고침한 뒤 다시 확인하세요.",409);
 const bad = () => stop("입력한 항목을 확인하세요.");
@@ -25,7 +21,6 @@ async function authorized(req, env, body) {
   } catch { return false }
 }
 const scheduleKeys = ["제목","구분","날짜","분류","상태","시급성","장소","메모","반복 조건","출처","유형"];
-const journalKeys = ["기록","거래일시","전표번호","상태","계정","계정구분","생활사업","차변","대변","판단근거","결산월","현금성","현금흐름"];
 function val(p) {
   if (!p) return null;
   const v = p[p.type];
@@ -39,7 +34,7 @@ function val(p) {
     default: return null;
   }
 }
-/** @returns {{id:string, v:string, 차변?:number, 대변?:number, [name:string]:unknown}} */
+/** @returns {{id:string, v:string, [name:string]:unknown}} */
 function row(p,keys) {
   return {id:p.id, v:p.last_edited_time, ...Object.fromEntries(keys.map(k=>[k,val(p.properties[k])]))};
 }
@@ -72,39 +67,8 @@ function fields(schema,input,allowed) {
   if (!Object.keys(out).length) stop("변경된 항목이 없습니다.");
   return out;
 }
-// The two ledger tabs share one query. A device signature alone never grants
-// a report, a write operation, or the owner's full editing payload.
-const isLedgerList=q=>q?.area==="ledger"&&q.op==="list";
-function deviceLedger(groups,accounts){
-  const titles=new Map(accounts.map(a=>[a.id,a.title]));
-  const items=[];
-  const summaries=groups.map(g=>{
-    const ids=g.rows.map(r=>{
-      // The client only needs a local join key, not a Notion page ID.
-      const id=String(items.length);
-      items.push({id,기록:r.기록,거래일시:r.거래일시,전표번호:r.전표번호,생활사업:r.생활사업,
-        상태:r.상태,차변:r.차변,대변:r.대변,계정구분:r.계정구분,계정명:titles.get(r.계정?.[0])});
-      return id;
-    });
-    const {scope,day,time,ok,balanced,linked,imbalance,pending,debit,credit,income,cost}=g;
-    return {ids,scope,day,time,ok,balanced,linked,imbalance,pending,debit,credit,income,cost};
-  });
-  const categories=[...new Set(items.map(r=>r.계정구분).filter(Boolean))];
-  return {items,groups:summaries,options:{계정구분:categories},readOnly:true,deviceView:true};
-}
-
-async function handle(env, q, role, trace={}) {
+async function handle(env, q, trace={}) {
   trace.step="원본 설정";
-  const reports=q.area==="disclosure";
-  if (reports && q.op!=="list") stop("공시자료는 조회만 가능합니다.",405);
-  const key=reports?"ledger":q.area;
-  if (!["schedule","ledger"].includes(key)) bad();
-  const sch=key==="schedule";
-  if(!sch&&role!=="owner"){
-    const allowed=role==="device"?isLedgerList(q):
-      q.op==="list"&&(role==="finance"||(role==="operations"&&reports));
-    if(!allowed)stop("열람 범위를 확인하세요.",403);
-  }
   const sources=typeof env.SOURCES==="string"?JSON.parse(env.SOURCES):env.SOURCES;
   if (!/^(ntn_|secret_)[a-zA-Z0-9_-]{28,}$/.test(env.NOTION_TOKEN||"") || !sources) stop("서버에 노션 연결이 설정되지 않았습니다.",503);
   let calls=0;
@@ -139,96 +103,21 @@ async function handle(env, q, role, trace={}) {
     } while(cursor);
     return list;
   }
-  const sid=await source(key);
+  const sid=await source("schedule");
   const schema=(await api("data_sources/"+sid)).properties;
-  const keys=sch?scheduleKeys:journalKeys;
-  const required=sch?["구분","날짜","제목","상태"]:["기록","계정구분","차변","대변","거래일시","전표번호","상태"];
+  const keys=scheduleKeys;
+  const required=["구분","날짜","제목","상태"];
   for(const k of required) if(!schema[k]) stop("노션에서 필수 속성을 확인하세요 · "+k,502);
   const pack=p=>row(p,keys);
   const patch=(id,properties)=>api("pages/"+id,"PATCH",{properties});
   const add=properties=>api("pages","POST",{parent:{type:"data_source_id",data_source_id:sid},properties});
-  // A database query can truncate a monthly relation after the first 25 lines.
-  // For such months, read each rollup to its final page, including both sides
-  // of the trial balance. Never certify a partial result or exhaust the call cap.
-  async function fullRollup(page,field){
-    const prop=page.properties[field];
-    if(prop?.type!=="rollup"||!prop.id)return null;
-    const id=encodeURIComponent(decodeURIComponent(prop.id));
-    let cursor;
-    do{
-      if(calls>=42)return null;
-      const path="pages/"+page.id+"/properties/"+id+"?page_size=100"+
-        (cursor?"&start_cursor="+encodeURIComponent(cursor):"");
-      const response=await api(path);
-      if(response.has_more===false){
-        const total=response.rollup??response.property_item?.rollup;
-        return total?.type==="number"?total.number:null;
-      }
-      if(!response.has_more||!response.next_cursor)return null;
-      cursor=response.next_cursor;
-    }while(cursor);
-    return null;
-  }
-  async function closingTotals(p){
-    const a=p.properties;
-    const names=["수익합계","비용합계","현금유입","현금유출"];
-    if(a.분개?.type!=="relation"||!a.분개.relation.length)return null;
-    if(a.분개.has_more===true){
-      const all=[];
-      for(const name of [...names,"차변합계","대변합계"]){
-        const n=await fullRollup(p,name);
-        if(!Number.isSafeInteger(n))return null;
-        all.push(n);
-      }
-      const diff=all[4]-all[5];
-      return [...all.slice(0,4),diff||val(a.차대차액)];
-    }
-    if(a.분개.has_more!==false)return null;
-    return [...names,"차대차액"].map(k=>{
-      const f=a[k];
-      return f?.type==="rollup"?f.rollup.number:val(f);
-    });
-  }
-  async function related(name){
-    const pages=await query(await source(name));
-    if(reports&&name==="months"){
-      const result=[];
-      const title=p=>val(p.properties.월)||"";
-      for(const p of pages.sort((a,b)=>title(b).localeCompare(title(a)))){
-        result.push({id:p.id,title:title(p),totals:role==="owner"?await closingTotals(p):null});
-      }
-      return result;
-    }
-    return pages.map(p=>{
-      const a=p.properties;
-      return {id:p.id,title:val(Object.values(a).find(f=>f.type==="title")),
-        type:val(a["계정구분"]||a["구분"]||a["계정 유형"]),cash:val(a["현금성"])};
-    });
-  }
   if(q.op==="list"){
     const items=(await query(sid)).map(pack);
-    if(sch)return {items,options:options(schema)};
-    const accounts=await related("accounts"),months=await related("months");
-    const groups=vouchers(items,accounts,months);
-    if(role==="device")return deviceLedger(groups,accounts);
-    if(reports)return disclosures(env,groups,months,role);
-    const packGroups=arr=>arr.map(({rows,...summary})=>({...summary,ids:rows.map(r=>r.id)}));
-    if(role==="finance"){
-      const business=groups.filter(g=>g.scope==="사업");
-      // No private account directory, source links, evidence or free-text notes.
-      const rows=business.flatMap(g=>g.rows.map(r=>({
-        id:r.id,기록:r.기록,거래일시:r.거래일시,전표번호:r.전표번호,생활사업:"사업",
-        상태:r.상태,차변:r.차변,대변:r.대변,계정구분:r.계정구분
-      })));
-      return {items:rows,options:{계정구분:[...new Set(rows.map(r=>r.계정구분).filter(Boolean))]},
-        accounts:[],months:[],groups:packGroups(business),readOnly:true};
-    }
-    return {items,options:options(schema),accounts,months,groups:packGroups(groups)};
+    return {items,options:options(schema)};
   }
   // Only a confirmed completed task in the connected schedule source can be trashed.
-  // A read, a date passing or a change to the ledger must never trigger a deletion.
   async function trashTask(ref) {
-    if(!sch||!validID(ref?.id)||!ref.v)bad();
+    if(!validID(ref?.id)||!ref.v)bad();
     const page=await api("pages/"+ref.id);
     if(page.parent?.data_source_id!==sid||page.id!==ref.id)conflict();
     if(page.in_trash||page.archived)return false;
@@ -239,17 +128,17 @@ async function handle(env, q, role, trace={}) {
   }
   async function savedRecord(page) {
     const saved=pack(page);
-    if(!sch||saved.구분!=="과제"||saved.상태!=="완료")return {saved};
+    if(saved.구분!=="과제"||saved.상태!=="완료")return {saved};
     try { return {saved,trashed:await trashTask(saved)} }
     catch { return {saved,trashed:false} }
   }
-  if(sch&&q.op==="trashCompletedTasks"){
+  if(q.op==="trashCompletedTasks"){
     if(!Array.isArray(q.rows)||!q.rows.length||q.rows.length>8||q.rows.some(r=>!validID(r?.id)||!r.v))bad();
     const trashed=[];
     for(const ref of q.rows)if(await trashTask(ref))trashed.push(ref.id);
     return {trashed};
   }
-  if (sch && q.op==="create") {
+  if (q.op==="create") {
     if (!["일정","과제","루틴"].includes(q.changes?.구분) || !q.changes.제목) bad();
     const a={...q.changes};
     if (options(schema).출처?.includes("알리미")) a.출처="알리미";
@@ -259,47 +148,12 @@ async function handle(env, q, role, trace={}) {
     if (!validID(q.id)) bad();
     const p=await api("pages/"+q.id);
     if (p.parent?.data_source_id!==sid || p.in_trash || p.archived || p.last_edited_time!==q.v) conflict();
-    const allowed=sch?scheduleKeys.slice(0,9):["기록","판단근거"];
+    const allowed=scheduleKeys.slice(0,9);
     for(const k of Object.keys(q.changes)) {
       if (!allowed.includes(k)) bad();
       if (JSON.stringify(val(p.properties[k]))!==JSON.stringify(q.previous?.[k])) conflict();
     }
     return savedRecord(await patch(q.id,fields(schema,q.changes,allowed)));
-  }
-  if (!sch && q.op==="amount") {
-    if (typeof q.ref!=="string" || !q.ref.trim() || !Number.isSafeInteger(q.value) || q.value<1 || !Array.isArray(q.rows) || q.rows.length!==2) bad();
-    const live=async()=> (await query(sid,{"property":"전표번호",rich_text:{equals:q.ref}})).map(pack);
-    const same=(a,b)=>b && a.id===b.id && a.v===b.v && a.차변===b.차변 && a.대변===b.대변;
-    const list=await live();
-    if (list.length!==2 || !list.every(x=>q.rows.some(r=>same(x,r)))) conflict();
-    const d=list.find(r=>r.차변>0&&!r.대변), c=list.find(r=>r.대변>0&&!r.차변);
-    if (!d || !c || d.차변!==c.대변 || q.value===d.차변) bad();
-    const edited=pack(await patch(d.id,fields(schema,{차변:q.value},["차변"])));
-    try {
-      const check=await live();
-      if (check.length!==2 || !check.some(x=>same(x,c)) || !check.some(x=>same(x,edited) && x.차변===q.value && !x.대변)) conflict();
-      await patch(c.id,fields(schema,{대변:q.value},["대변"]));
-    } catch { stop("차변만 반영됐을 수 있습니다. 노션에서 이 전표의 양쪽 금액을 확인하세요. 불균형 전표는 합계에서 제외됩니다.",409) }
-    return {ok:true};
-  }
-  if (!sch && q.op==="create") {
-    const {debit,credit,month,value,title,date,scope,flow,nonce}=q;
-    if (!validID(nonce)||debit===credit||!date?.start||typeof title!=="string"|| !title.trim()|| !Number.isSafeInteger(value)||value<1) bad();
-    const accounts=await related("accounts"), months=await related("months");
-    const d=accounts.find(a=>a.id===debit), c=accounts.find(a=>a.id===credit), m=months.find(a=>a.id===month);
-    if (!d||!c||!m||m.title!==date.start.slice(0,7)||!d.type||!c.type) stop("차변·대변 계정 구분과 결산월을 확인하세요.");
-    const ref="FC-"+clean(nonce);
-    if ((await query(sid,{property:"전표번호",rich_text:{equals:ref}})).length) stop("이미 접수한 전표입니다. 장부를 새로고침하세요.",409);
-    function entry(a,k) {
-      const input={기록:title,거래일시:date,전표번호:ref,계정:a.id,계정구분:a.type,결산월:m.id,상태:"확인필요",생활사업:scope,[k]:value};
-      if (flow) input.현금흐름=flow;
-      if (schema.현금성 && typeof a.cash==="boolean") input.현금성=a.cash;
-      return fields(schema,input,journalKeys);
-    }
-    const first=entry(d,"차변"),second=entry(c,"대변");
-    await add(first);
-    try {await add(second)} catch {stop("새 전표의 한쪽만 저장됐을 수 있습니다. 노션의 확인필요 항목을 대조하세요.",409)}
-    return {ok:true};
   }
   bad();
 }
@@ -402,99 +256,10 @@ const markup = String.raw`<!DOCTYPE html><html lang="ko"><head><meta charset="ut
 .notice:not(:empty){position:fixed;z-index:8;left:50%;bottom:14px;transform:translateX(-50%);background:#17233a;color:white;padding:10px 16px;border-radius:10px;font-size:14px;max-width:94%;width:max-content;box-shadow:0 4px 20px #0002;pointer-events:none}
 .notice.error:not(:empty){background:#923714}
 @media(max-width:580px){.planner .cell-entry{flex-direction:column}.planner .cell-entry .cal-item{flex:auto}.planner .cell-entry .compact{width:100%;min-height:23px}}
-/* Journal and private monthly filings */
-.journal main,.disclosure main{max-width:1200px;font-variant-numeric:tabular-nums}
-.journal .actions,.disclosure .actions{gap:8px}
-.journal .actions input{min-width:165px}
-.journal .sums div,.journal .subject,.journal .amount{min-width:0}
-.journal .sums strong,.journal .amount{overflow-wrap:anywhere}
-.journal .voucher summary{grid-template-columns:minmax(130px,20%) minmax(0,1fr) auto}
-.journal .voucher summary:hover{background:#f5f7fa}
-.journal .line{overflow-wrap:anywhere}
-.journal.agenda .lanes:not(.single) summary{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:14px 10px;border-top:0;border-bottom:1px solid #dde0e8}
-.journal.agenda .lanes:not(.single) .date small{display:none}
-.journal.agenda .amount{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;text-align:left}
-.journal.agenda .cards{max-height:max(310px,calc(100dvh - 320px))}
-.disclosure{color:#192f47;background:#fff}
-.disclosure .head b{color:#152c49;letter-spacing:-.035em}
-.filing-banner{border-top:3px solid #193f70;margin:15px 0 0;background:#eef4fb;padding:16px 20px}
-.filing-banner span{display:block;letter-spacing:.14em;color:#38597b;font-size:11px;font-weight:750}
-.filing-banner b{font-size:25px;letter-spacing:-.04em}
-.filing-banner p{font-size:13px;color:#465977}
-.disclosure .actions :is(input,select){border-color:#c3cedb;border-radius:5px}
-.report-count{display:flex;align-items:baseline;justify-content:space-between;margin:22px 0 9px}
-.filing-head,.filing summary{display:grid;grid-template-columns:1fr 2.6fr 1.4fr 1fr;align-items:center;gap:12px;padding:14px 12px}
-.filing-head{background:#f2f5f9;border-top:2px solid #193f70;font-size:13px;font-weight:700;color:#364d69}
-.filing summary{font-size:14px;list-style:none}
-.filing summary::-webkit-details-marker{display:none}
-.filing summary b{font-size:16px;color:#124b93;text-decoration:underline;text-underline-offset:3px}
-.filing summary:hover,.filing[open] summary{background:#f1f7ff}
-.filing{border-bottom:1px solid #d4dde6}
-.filing .period,.filing .latest{white-space:nowrap}
-.statement{width:min(100%,860px);margin:16px auto 24px;border:1px solid #c8d1dc;padding:clamp(14px,4vw,38px);color:#1d2b3f}
-.statement header{text-align:center;border-bottom:2px solid #183354;padding:4px 0 16px}
-.statement h2{font-size:clamp(22px,3vw,28px);letter-spacing:.055em;margin:12px 0}
-.statement h3{font-size:16px;margin:24px 0 8px;color:#1c4573}
-.statement table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:14px}
-.statement caption{text-align:right;color:#526885;font-size:12px;margin-bottom:6px}
-.statement td,.statement th{border:1px solid #d0dae6;text-align:right;padding:9px;overflow-wrap:anywhere}
-.statement thead,.statement tr:nth-child(3n){background:#f0f5fb;font-weight:700}
-.statement th:first-child{width:26%;text-align:left}
-.statement p{line-height:1.75;font-size:14px}
-.statement p+p{margin-top:8px}
-@media(max-width:750px){
- .journal .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- .journal .actions input{min-width:0}
- .journal .actions select{width:100%}
- .journal .actions :is(input,select){padding-inline:7px;font-size:13px}
- .journal .voucher summary{grid-template-columns:minmax(0,1fr) auto;gap:7px}
- .journal .voucher summary .date{grid-column:1/-1;display:flex;gap:10px}
- .journal .voucher summary .amount{max-width:40vw}
-}
-@media(max-width:590px){
- .disclosure .actions input{grid-column:1/-1}
- .filing-banner{padding:12px}
- .filing-head{display:none}
- .filing summary{grid-template-columns:1fr auto;gap:6px;padding:12px 4px;border-top:1px solid #b4c7dc}
- .filing summary span:nth-child(2){grid-column:1;grid-row:2}
- .filing summary .latest{grid-column:2;grid-row:1;font-size:12px;color:#4d6077}
- .filing summary .latest:before{content:"최근 거래 "}
- .filing summary span:last-child{text-align:right;font-size:13px}
- .statement{padding:12px 6px}
- .statement td,.statement th{padding:7px 3px;font-size:12px}
- .statement p{font-size:13px}
- .journal .sums{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
-.reports-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0 8px}
-.reports-nav button{border-radius:5px;padding:10px 4px;color:#244462;font-weight:650;border-color:#becfe2}
-.reports-nav button[aria-pressed=true]{color:white;background:#173e70;border-color:#173e70}
-.scope-note,.statement .small-note{font-size:13px;color:#50667d;line-height:1.6;margin:9px 0 15px}
-.statement .closing-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0;list-style:none;gap:3px;text-align:center}
-.closing-steps li{font-size:13px;padding:9px 3px;background:#edf2f8;color:#566478}
-.closing-steps [aria-current]{background:#234772;color:white;font-weight:700}
-.statement .attention{border-left:3px solid #aa5e11;background:#fff7ed;padding:9px 12px;color:#844300}
-.statement .payment{font-weight:600;color:#294b70}
-.statement .history summary{display:block;font-size:14px;text-decoration:underline}
-.statement .history{margin:8px 0}
-.statement th:first-child{width:21%}
-.statement .financial th:last-child{width:18%}
-.statement .financial th:first-child{width:22%}
-@media(max-width:760px){
- .reports-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
- .reports-nav button{font-size:13px;white-space:normal}
- .closing-steps li{font-size:11px;padding:8px 0}
-}
-@media(max-width:360px){.statement td,.statement th{font-size:11px;padding:6px 1px}}
 </style><script src="/client.js" defer></script></head><body><main><div class="head"><div><b>Notion · __TITLE__</b><span id="info" role="status">브라우저 확인 중…</span></div><button id="refresh">새로고침 ↻</button></div><div id="saved" role="status"></div><div id="tools"></div><div id="list"></div><dialog id="edit"></dialog></main></body></html>`;
 const client = String.raw`async function start() {
   const $=s=>document.querySelector(s);
-  const area=location.pathname.slice(1),sch=area==="schedule",reports=area==="disclosure";
-  const fieldsView=area==="ledger" && location.hash==="#fields";
-  if(!sch){
-    document.body.classList.add(reports?"disclosure":"journal");
-    if(fieldsView) document.body.classList.add("agenda");
-    $("main > .head b").textContent=reports?"전자공시 조회":fieldsView?"분야별 재정장부":"Notion 재정장부";
-  }
+  const area="schedule";
   const esc=x=>String(x??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
   const enc=new TextEncoder();
   const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
@@ -525,102 +290,20 @@ const client = String.raw`async function start() {
     fp=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",raw)),n=>n.toString(16).padStart(2,"0")).join("");
   } catch {
     err("기기 인증 정보를 저장할 수 없습니다. 일반 창에서 사이트 데이터 저장을 허용해 주세요.");
-    if(!sch&&window.top!==window){
-      const open=document.createElement("a");
-      open.href=location.href;
-      open.target="_blank";open.rel="noopener noreferrer";
-      open.textContent=(reports?"공시자료":"재정장부")+" 새 탭에서 열기 ↗";
-      $("#list").append(open);
-    }
     return;
   }
   let data, busy=false, filter="",search="",month="",updated=0,live=false;
-  const won=x=>x.toLocaleString("ko-KR")+"원";
   const kst=x=>!x?"":x.length===10?x:new Date(Date.parse(x)+32400000).toISOString().slice(0,16);
   const today=()=>kst(new Date().toISOString()).slice(0,10);
   const display=x=>kst(x).replace("T"," ");
   const dateRange=d=>d?display(d.start)+(d.end?" – "+display(d.end):""):"날짜 미정";
-  function loginLink(){
-    const link=document.createElement("a");
-    link.href=location.href;
-    link.target="_blank";link.rel="noopener noreferrer";
-    link.textContent="새 탭에서 인증 확인 ↗";
-    $("#list").append(link);
-  }
-  // Session proof is bound to the enrolled device and verified on every request.
-  const sessionKey="fc-finance-passkey-v1";
-  let proof,expiryTimer,loginWindow,loginChallenge,editChallenge,sessionGeneration=0;
-  function forgetOwner(){
-    proof=null;
-    sessionGeneration++;
-    clearTimeout(expiryTimer);
-    try{sessionStorage.removeItem(sessionKey)}catch{}
-    $("#end-session")?.remove();
-  }
-  function endSession(){
-    forgetOwner();
-    location.reload();
-  }
-  function rememberOwner(p){
-    if(!p||!Number.isSafeInteger(p.issued)||p.issued+900000<=Date.now())return;
-    proof=p;
-    try{sessionStorage.setItem(sessionKey,JSON.stringify(p))}catch{}
-    clearTimeout(expiryTimer);
-    expiryTimer=setTimeout(endSession,p.issued+900000-Date.now());
-    if(!$("#end-session")){
-      const end=document.createElement("button");
-      end.id="end-session";end.textContent=reports?"잠그기":"편집 잠그기";end.onclick=endSession;
-      $("#refresh").before(end);
-    }
-  }
-  if(!sch){
-    try{rememberOwner(JSON.parse(sessionStorage.getItem(sessionKey)))}catch{}
-    window.addEventListener("message",e=>{
-      if(!loginWindow||!loginChallenge||e.origin!==location.origin||e.source!==loginWindow)return;
-      if(e.data?.type==="fc-owner-ready"){
-        loginWindow.postMessage({type:"fc-owner-challenge",challenge:loginChallenge.challenge},location.origin);
-      }else if(e.data?.type==="fc-owner-assertion"&&e.data.proof){
-        const {issued,nonce}=loginChallenge;
-        const {auth,client,signature}=e.data.proof;
-        loginWindow=null;loginChallenge=null;
-        rememberOwner({issued,nonce,auth,client,signature});
-        load(true);
-      }
-    });
-  }
-  function openOwner(c){
-    if(!c||Date.now()>c.expires-60000){load(true);return}
-    loginChallenge=c;
-    loginWindow=window.open("/owner-register#sign","_blank","popup,width=500,height=600");
-    const message=loginWindow?"인증 창에서 본인 확인을 진행해 주세요.":"이 사이트에서 팝업을 허용하고 다시 시도해 주세요.";
-    if($("#owner-help"))$("#owner-help").textContent=message;
-    else if(!loginWindow)feedback(message,true);
-  }
-  function promptOwner(c){
-    $("#list").innerHTML='<section class="lock"><h2>대표 패스키 확인</h2><p>등록된 기기입니다. 대표 패스키로 본인을 확인하면 발급 시점부터 15분 동안 재정 자료를 열 수 있습니다.</p><button class="primary" id="owner-login">패스키로 열기</button><p id="owner-help" role="status"></p></section>';
-    $("#owner-login").onclick=()=>openOwner(c);
-  }
   async function request(op,params={}) {
-    const generation=sessionGeneration;
     const body=JSON.stringify({op,area,...params}),ts=String(Date.now());
     const sig=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},keys.privateKey,enc.encode(ts+"\n"+body));
-    const res=await fetch(sch?"/sync":"/finance/sync",{method:"POST",cache:"no-store",credentials:sch?"omit":"same-origin",redirect:"error",headers:{...(!sch&&proof?{"X-Owner-Proof":JSON.stringify(proof)}:{}),"Content-Type":"application/json","X-Device":b64(raw),"X-Time":ts,"X-Sign":b64(sig)},body,signal:AbortSignal.timeout(50000)});
-    if(!sch&&generation!==sessionGeneration)throw Error("인증이 종료됐습니다.");
+    const res=await fetch("/sync",{method:"POST",cache:"no-store",credentials:"omit",redirect:"error",headers:{"Content-Type":"application/json","X-Device":b64(raw),"X-Time":ts,"X-Sign":b64(sig)},body,signal:AbortSignal.timeout(50000)});
     if([401,403].includes(res.status)){
       live=false;data=null;$("#edit").close();$("#edit").replaceChildren();$("#tools").replaceChildren();
-      if(!sch){
-        const prior=!!proof;
-        forgetOwner();
-        if(res.status===401){
-          const c=await res.json().catch(()=>null);
-          if(c?.challenge){
-            promptOwner(c);
-            throw Error(prior?"인증이 만료됐거나 등록한 패스키와 다릅니다.":"패스키 인증 대기");
-          }
-        }
-      }
-      $("#list").innerHTML='<section class="lock"><h2>열람 권한을 확인하세요</h2><p>'+(sch?"등록된 브라우저에서만 Notion 자료를 열 수 있습니다.":"등록된 브라우저에서만 조회할 수 있습니다. 공시자료와 전표 편집에는 별도 인증이 필요합니다.")+'</p><details><summary>브라우저 등록 코드</summary><code>'+fp+'</code><p>관리자는 본인이 사용하는 기기의 코드만 서버의 DEVICES 목록에 추가하세요. 등록 후 새로고침해 주세요.</p></details></section>';
-      if(!sch)loginLink();
+      $("#list").innerHTML='<section class="lock"><h2>열람 권한을 확인하세요</h2><p>'+"등록된 브라우저에서만 Notion 자료를 열 수 있습니다."+'</p><details><summary>브라우저 등록 코드</summary><code>'+fp+'</code><p>관리자는 본인이 사용하는 기기의 코드만 서버의 DEVICES 목록에 추가하세요. 등록 후 새로고침해 주세요.</p></details></section>';
       throw Error("인증 또는 열람 권한 확인 필요");
     }
     const out=await res.json().catch(()=>{throw Error("서버 응답 형식이 올바르지 않습니다. 새로고침하세요.")});
@@ -628,13 +311,7 @@ const client = String.raw`async function start() {
     if(!res.ok) throw Error(out.error||"노션 연결에 실패했습니다.");
     return out;
   }
-  function groupEntries(items) {
-    const byId=new Map(items.map(r=>[r.id,r]));
-    return data.groups.map(g=>({...g,rows:g.ids.map(id=>byId.get(id))}));
-  }
-  const amtClass=(v)=>v<0?"down":"up";
   const link=r=>'<a rel="noopener noreferrer" target="_blank" href="https://www.notion.so/'+r.id.replaceAll("-","")+'">노션에서 열기 ↗</a>';
-  const account=r=>r.계정명||data.accounts?.find(a=>a.id===r.계정?.[0])?.title||r.계정구분||"미분류";
   const empty='<p class="empty">조건에 맞는 기록이 없습니다.</p>';
   // Both views share the authorized Notion result. No record leaves this frame.
   const kinds=["루틴","일정","과제"];
@@ -684,7 +361,7 @@ const client = String.raw`async function start() {
   // Explicit cleanup for existing records and tasks marked done directly in Notion.
   // Do not re-trash a restored page on a passive refresh.
   async function cleanTasks(){
-    if(!sch||calendar||!live||busy||!data||$("#edit").open)return;
+    if(calendar||!live||busy||!data||$("#edit").open)return;
     const rows=doneTasks().map(({id,v})=>({id,v}));
     if(!rows.length)return;
     busy=true;$("#refresh").disabled=true;
@@ -718,7 +395,7 @@ const client = String.raw`async function start() {
     noticeTimer=setTimeout(()=>$("#saved").textContent="",5000);
   }
   async function complete(r){
-    if(!sch||!r||!live||completing||!["일정","과제"].includes(r.구분)||$("#edit").open)return;
+    if(!r||!live||completing||!["일정","과제"].includes(r.구분)||$("#edit").open)return;
     if(busy){pendingComplete=r;feedback("새로고침 후 상태를 저장합니다.");return}
     const done=r.상태==="완료",before=previousState.get(r.id);
     if(done&&before?.v!==r.v)return;
@@ -771,7 +448,7 @@ const client = String.raw`async function start() {
       (other.length?'<details><summary>구분 미지정 '+other.length+'건</summary>'+other.map(listCard).join("")+'</details>':"");
     for(const col of list.querySelectorAll(".cards"))col.scrollTop=prev.get(col.dataset.column)||0;
   }
-  let calMonth=today().slice(0,7),statusFilter="all",calendar=sch&&location.hash==="#calendar";
+  let calMonth=today().slice(0,7),statusFilter="all",calendar=location.hash==="#calendar";
   let openDay="";
   let allWeek=false;
   function rowDate(r) {
@@ -833,7 +510,7 @@ const client = String.raw`async function start() {
   function calendarTools() {
     const chips=Object.entries(statusLabels).map(([k,name])=>'<button class="chip" data-state="'+k+'" aria-pressed="'+(k===statusFilter)+'">'+name+'</button>').join("");
     $("#tools").innerHTML='<section class="toolbar"><div class="chips" role="group" aria-label="상태 필터">'+chips+'</div><div class="toolbar-actions"><button class="primary" id="new">추가</button><button data-copy="md">마크다운 복사</button><button data-copy="json">JSON 복사</button></div></section>';
-    $("#new").onclick=()=>edit(null,null,{date:today(),kind:"일정"});
+    $("#new").onclick=()=>edit(null,{date:today(),kind:"일정"});
     $("#tools").querySelectorAll("[data-state]").forEach(b=>b.onclick=()=>{
       statusFilter=b.dataset.state;calendarTools();draw();$("#tools [aria-pressed=true]").focus({preventScroll:true});
     });
@@ -855,193 +532,36 @@ const client = String.raw`async function start() {
     if(data){toolbar();draw()}
     window.scrollTo(0,0);
   }
-  if(sch) {
+  {
     setScheduleView(calendar);
     window.addEventListener("message",e=>{
       if(e.origin!=="https://leeandlee0713.github.io"||e.source!==parent||!["fc:calendar","fc:list"].includes(e.data))return;
       if(calendar!==(e.data==="fc:calendar"))setScheduleView(e.data==="fc:calendar");
     });
   }
-  let category="",scope="";
-  const domains=["생활","사업","공통"];
-  const businessOnly=()=>data.readOnly&&!data.deviceView;
-  const scopeList=()=>businessOnly()?["사업"]:[...new Set([...domains,...data.groups.map(g=>g.scope)])];
-  function voucherCard(g) {
-    const first=g.rows[0],title=first.기록||"제목 없음";
-    const status=g.imbalance?"차대 불일치":g.ok?(g.pending?"지급수단 미확인":"확정"):!g.balanced?"차대·분류 확인":!g.linked?"계정·월 연결 확인":"확인 필요";
-    const stamp=g.time.slice(0,16).replace("T"," ")||"날짜 미정";
-    return '<details class="voucher" name="ledger-vouchers" data-ref="'+esc(first.id)+'"><summary>'+
-      '<span class="date">'+esc(stamp)+'<small>'+esc(g.scope)+'</small></span>'+
-      '<span class="subject"><b>'+esc(title)+'</b><small>'+esc(g.rows.map(account).join(" · "))+'</small></span>'+
-      '<span class="amount">'+won(g.debit||g.credit)+'<small class="'+(g.ok&&!g.pending?"up":"down")+'">'+status+'</small></span></summary>'+
-      '<div class="inside"><small>전표 '+esc(first.전표번호||"번호 없음")+' · 차변 '+won(g.debit)+' / 대변 '+won(g.credit)+'</small>'+
-      (data.readOnly?g.rows.map(r=>'<p class="line">'+esc([r.차변?"차변":"대변",account(r),won(r.차변||r.대변||0),r.상태].join(" · "))+'</p>').join(""):
-      g.rows.map(r=>'<button data-id="'+esc(r.id)+'" class="line">'+esc(r.기록)+'<small>'+esc([r.차변?"차변":"대변",account(r),won(r.차변||r.대변||0),r.생활사업,r.상태].filter(Boolean).join(" · "))+'　수정 ↗</small></button>').join(""))+
-      (!data.readOnly&&g.balanced&&g.rows.length===2?'<button data-pair="'+esc(first.id)+'">양쪽 금액 수정</button>':"")+'</div></details>';
-  }
-  function drawLedger(list,match){
-    const groups=groupEntries(data.items).filter(g=>
-      (!month||g.day.startsWith(month)) && (!scope||g.scope===scope) &&
-      (!filter||(filter==="확정"?g.ok:!g.ok)) && (!category||g.rows.some(r=>r.계정구분===category)) &&
-      g.rows.some(r=>match([r.기록,account(r),r.계정구분,r.전표번호,r.판단근거,r.생활사업].join(" "))));
-    const verified=groups.filter(g=>g.ok),sum=k=>verified.reduce((n,g)=>n+g[k],0),inc=sum("income"),exp=sum("cost");
-    const summary='<section class="sums">'+[["수익",inc],["비용",exp],["순손익",inc-exp]].map(([k,v])=>
-      '<div><small>'+k+'</small><strong class="'+(k==="순손익"?amtClass(v):"")+'">'+(verified.length?won(v):"—")+'</strong></div>').join("")+
-      '</section><p class="hint">거래일시 최신순 · 검색 결과 '+groups.length+'건 중 확정 '+verified.length+'건 집계 · 확인 필요 '+(groups.length-verified.length)+'건 제외</p>';
-    const opened=list.querySelector(".voucher[open]")?.dataset.ref;
-    const scroll=new Map([...list.querySelectorAll(".cards")].map(el=>[el.dataset.column,el.scrollTop]));
-    if(!groups.length)list.innerHTML=summary+empty;
-    else if(!fieldsView)list.innerHTML=summary+groups.map(voucherCard).join("");
-    else {
-      const names=scope?[scope]:scopeList().filter(k=>domains.includes(k)||groups.some(g=>g.scope===k));
-      list.innerHTML=summary+'<div class="lanes'+(scope?' single':'')+'">'+names.map(k=>{
-        const rows=groups.filter(g=>g.scope===k);
-        return '<section class="lane" aria-label="'+esc(k)+'"><header><h2>'+esc(k)+' <small>'+rows.length+'건</small></h2></header>'+
-          '<div class="cards" data-column="'+esc(k)+'">'+(rows.map(voucherCard).join("")||empty)+'</div></section>';
-      }).join("")+'</div>';
-    }
-    for(const el of list.querySelectorAll(".voucher"))if(el.dataset.ref===opened)el.open=true;
-    for(const col of list.querySelectorAll(".cards"))col.scrollTop=scroll.get(col.dataset.column)||0;
-  }
-  const titles={all:"통합 재무보고서",business:"사업 재무보고서",personal:"생활 재무보고서",unresolved:"공통·미분류 내역"};
-  const notes={
-    all:"생활·사업·공통·미분류를 포함한 전체 장부입니다. 지급수단을 확인 중인 비용은 현금흐름에서 보류합니다.",
-    business:"모든 분개가 사업으로 분류된 전표만 합산합니다. 공통비는 배분 승인 후 원장에 사업분이 반영돼야 포함됩니다.",
-    personal:"생활로 분류된 전표만 합산합니다. 생활비와 개인 자산 내역은 대표 전용입니다.",
-    unresolved:"공통, 미분류, 혼합을 따로 표시합니다. 미분류는 공통이나 사업으로 자동 배분하지 않습니다."
-  };
-  let view="";
-  const reportSection=()=>data.sections?.find(x=>x.view===view)||data;
-  const reportId=r=>"FC-"+({all:"M",business:"B",personal:"P",unresolved:"U"})[view]+"-"+r.month.replace("-","");
-  const stages=["작성 중","검토 필요","검토 완료","결산 확정"];
-  function reportTools(){
-    const choices=[data,...(data.sections||[])];
-    if(!choices.some(x=>x.view===view)){view=data.view;filter=search=month=""}
-    const years=[...new Set(reportSection().items.map(r=>r.month.slice(0,4)))];
-    if(!years.includes(month))month="";
-    $("#tools").innerHTML='<section class="filing-banner"><span>FOOTBALL COLORS</span><b>공시자료</b>'+
-      '<p>내부 검토용 모의 전자공시 · 외부 제출 및 접수 이력 없음</p></section>'+
-      '<nav class="reports-nav" aria-label="보고 범위">'+choices.map(s=>'<button data-view="'+s.view+'" aria-pressed="'+(view===s.view)+'">'+titles[s.view]+'</button>').join("")+'</nav>'+
-      '<p class="scope-note">'+notes[view]+'</p>'+
-      '<div class="actions"><select id="year" aria-label="보고 연도"><option value="">전체 연도</option>'+opts(years,month)+'</select>'+
-      '<select id="filter" aria-label="검토 상태"><option value="">전체 상태</option>'+opts(view==="all"?stages:stages.slice(0,2),filter)+'</select>'+
-      '<input type="search" id="search" value="'+esc(search)+'" aria-label="공시자료 검색" placeholder="보고서명 · 대상월 · 문서번호"></div>';
-    for(const btn of document.querySelectorAll(".reports-nav button"))btn.onclick=()=>{
-      if(view===btn.dataset.view)return;
-      view=btn.dataset.view;
-      filter=search="";
-      $("#list").replaceChildren();
-      reportTools();draw();
-      $('.reports-nav [aria-pressed="true"]').focus({preventScroll:true});
-    };
-    $("#year").onchange=e=>{month=e.target.value;draw()};
-    $("#filter").onchange=e=>{filter=e.target.value;draw()};
-    $("#search").oninput=e=>{search=e.target.value;draw()};
-  }
-  const percent=n=>Number.isFinite(n)?n.toFixed(1)+"%":"—";
-  function audit(r){
-    if(view!=="all")return '<p>분야별 검토 상태입니다. 월 결산은 통합 재무보고서에서 관리합니다.</p>';
-    const warning=r.issues.length?'<p class="attention">추가 확인 필요 · 결산 확정 불가<br>'+r.issues.map(esc).join(" · ")+'</p>':"";
-    return '<ol class="closing-steps">'+stages.map((s,i)=>'<li '+(s===r.stage?'aria-current="step"':'')+'>'+s+'</li>').join("")+'</ol>'+
-      '<p><b>Notion 결산 대조 · '+r.check+'</b></p>'+warning+
-      (r.history.length?'<details class="history"><summary>검토 및 확정 이력 '+r.history.length+'건</summary>'+
-       r.history.map(e=>'<p>'+esc(display(e.at))+' · '+esc(e.stage)+' · '+(e.current?"현재 버전":"이전 버전")+'</p>').join("")+'</details>':"");
-  }
-  function reportDetail(r){
-    const prev=moveMonth(r.month,-1), prior=reportSection().items.find(x=>x.month===prev);
-    const value=(row,fn)=>row?.included?won(fn(row)):"—";
-    const lines=[
-      ["수익",x=>x.income],["비용",x=>x.cost],["순손익",x=>x.income-x.cost],
-      ["현금 유입",x=>x.inflow],["현금 유출",x=>x.outflow],["순현금흐름",x=>x.inflow-x.outflow]
-    ];
-    const change=fn=>r.included&&prior?.included&&fn(prior)>0?percent(100*(fn(r)-fn(prior))/fn(prior)):"—";
-    const plan=r.nextPlan;
-    return '<article class="statement"><header><small>내부 문서번호　'+reportId(r)+'</small>'+
-      '<h2>'+titles[view]+'</h2><p>풋볼컬러스　·　'+monthName(r.month)+'　·　모의 공시</p></header>'+
-      audit(r)+'<h3>01　집계 내역</h3><p>확정 전표 <b>'+r.included+'건</b> 반영　·　집계 보류 <b class="held">'+r.excluded+'건</b></p>'+
-      (r.imbalance?'<p class="down">차대 불일치 '+r.imbalance+'건 · 해당 전표 제외</p>':"")+
-      '<p class="payment">지급수단 미확인 <b>'+r.pending+'건 · '+won(r.pendingAmount)+'</b></p>'+
-      (r.pending?'<p>금액이 확정된 비용만 손익에 반영했습니다. 지급수단 확인 전까지 현금흐름은 보류하며 미납 부채로 단정하지 않습니다.</p>':"")+
-      (r.unassigned?'<p>미분류·혼합 '+r.unassigned+'건 · 반영 비용 '+won(r.unassignedCost)+'</p>':"")+
-      '<h3>02　손익 및 현금흐름</h3><table class="financial"><caption>금액 단위 원 · 전월과 비교</caption>'+
-      '<thead><tr><th scope="col">항목</th><th scope="col">'+r.month+'</th><th scope="col">'+prev+'</th><th scope="col">증감률</th></tr></thead><tbody>'+
-      lines.map(([name,fn])=>'<tr><th scope="row">'+name+'</th><td>'+value(r,fn)+'</td><td>'+value(prior,fn)+'</td><td>'+change(fn)+'</td></tr>').join("")+
-      '</tbody></table><p class="small-note">전월 값이 없거나 0 이하이면 증감률을 표시하지 않습니다.</p>'+
-      '<h3>03　분야별 비용</h3><table><thead><tr><th>분야</th><th>전표</th><th>비용</th><th>구성비</th></tr></thead><tbody>'+
-      r.parts.map(p=>'<tr><th>'+esc(p.scope)+'</th><td>'+p.count+'건</td><td>'+(p.count>p.excluded?won(p.cost):"—")+'</td><td>'+(r.cost>0&&p.count>p.excluded?percent(100*p.cost/r.cost):"—")+'</td></tr>').join("")+
-      '</tbody></table><p class="small-note">전표 수는 보류 건을 포함합니다. 비용과 구성비는 해당 보고 범위에서 반영한 순비용 기준입니다.</p>'+
-      (r.days.length?'<table><caption>일자별 귀속 확인 · 보류 건수 포함</caption><thead><tr><th>거래일</th><th>분야</th><th>전체 / 보류</th><th>비용</th></tr></thead><tbody>'+
-      r.days.map(d=>'<tr><th>'+d.day.slice(5)+'</th><td>'+esc(d.scope)+'</td><td>'+d.count+' / '+d.excluded+'</td><td>'+(d.count>d.excluded?won(d.cost):"—")+'</td></tr>').join("")+'</tbody></table>':"")+
-      '<h3>04　다음 달 지출 계획</h3><p>'+(plan?"고정비 "+won(plan.fixed)+" · 고정비 포함 예상 지출 "+won(plan.expected):"등록된 계획 없음")+'</p>'+
-      '<p class="small-note">확정 금액과 차대·계정·결산월 연결을 확인한 전표만 집계합니다. 현금성 계정 간 이체는 상계합니다. 내부 검토용이며 회계감사 자료로 사용할 수 없습니다.</p></article>';
-  }
-  function drawReports(list,match){
-    const opened=list.querySelector(".filing[open]")?.dataset.month;
-    const current=reportSection();
-    const filtered=current.items.filter(r=>(!month||r.month.startsWith(month))&&(!filter||filter===r.stage)&&
-      match(["풋볼컬러스 월별 재무보고서",titles[view],r.month,monthName(r.month),reportId(r)].join(" ")));
-    const warning=current.undated?'<p class="hint down">보고 대상 월을 정할 수 없는 전표 '+current.undated+'건은 제외했습니다.</p>':"";
-    list.innerHTML='<div class="report-count"><b>보고서 '+filtered.length+'건</b><small>보고 대상 월 최신순</small></div>'+warning+
-      (filtered.length?'<div class="filing-head"><span>대상월</span><span>보고서명 / 내부 문서번호</span><span>최근 거래일</span><span>'+(view==="all"?"결산":"검토")+' 상태</span></div>'+
-        filtered.map(r=>'<details class="filing" name="reports" data-month="'+r.month+'" '+(opened===r.month?'open':'')+'><summary>'+
-          '<span class="period">'+r.month+'</span><span><b>'+titles[view]+'</b><small>'+reportId(r)+'</small></span>'+
-          '<span class="latest">'+r.latest+'</span><span class="'+(r.stage==="작성 중"?'down':'up')+'">'+r.stage+
-          (r.check==="차이 있음"?"<small>결산 불일치</small>":r.stage==="작성 중"?"<small>추가 확인 필요</small>":"")+'</span></summary>'+
-          reportDetail(r)+'</details>').join(""):empty)+
-      '<p class="hint">Notion 원본 변경 시 다시 집계합니다. 거래명, 메모, 증빙은 공시자료에 표시하지 않습니다.</p>';
-  }
   function draw(){
     const list=$("#list"),match=x=>x.toLowerCase().includes(search.toLowerCase().trim());
-    if(sch){
       if(calendar)drawCalendar(list);else drawBoard(list,match);
-    } else if(reports)drawReports(list,match);
-    else drawLedger(list,match);
   }
   const opts=(arr,selected)=>arr.map(x=>'<option value="'+esc(x.id??x)+'" '+((x.id??x)===selected?"selected":"")+'>'+esc(x.title??x)+'</option>').join("");
   function toolbar(){
-    if(reports)return reportTools();
     if(calendar)return calendarTools();
     const available=new Set();
-    for(const r of sch?activeRows(data.items):data.items){
-      const d=sch?r.날짜:r.거래일시;
+    for(const r of activeRows(data.items)){
+      const d=r.날짜;
       const from=kst(d?.start).slice(0,7),until=kst(d?.end).slice(0,7);
       if(!from)continue;
       available.add(from);
-      if(sch&&until){
+      if(until){
         available.add(until);
         for(let ym=from,i=0;ym<until&&i<240;ym=moveMonth(ym,1),i++)available.add(ym);
       }
     }
     const months=[...available].sort().reverse();
     if(!months.includes(month))month="";
-    const select=sch?kinds:["확정","확인 필요"];
-    $("#tools").innerHTML='<div class="actions"><select id="filter" aria-label="구분"><option value="">전체</option>'+opts(select,filter)+'</select><select id="month" aria-label="조회 월"><option value="">모든 달</option>'+opts(months,month)+'</select><input type="search" aria-label="검색" placeholder="'+(sch?"제목·장소·분류 검색":"기록·계정·전표 검색")+'" id="search" value="'+esc(search)+'"><button class="primary" id="new">＋ '+(sch?"새 항목":"새 전표")+'</button></div>';
-    if(!sch){
-      const heading=fieldsView?"분야별 재정장부":"Notion 재정장부";
-      $("main > .head b").textContent=heading;
-      if(businessOnly()){
-        scope="사업";
-        $("main > .head b").textContent="사업 전표 · 조회 전용";
-        $("#new").remove();
-      }else if(data.deviceView){
-        $("main > .head b").textContent=heading+" · 조회 전용";
-        const unlock=$("#new");
-        unlock.id="owner-edit";
-        unlock.textContent="패스키로 편집";
-        unlock.onclick=()=>openOwner(editChallenge);
-      }
-      const categories=data.options.계정구분||[];
-      if(!categories.includes(category))category="";
-      if(!scopeList().includes(scope))scope="";
-      $("#filter").setAttribute("aria-label","전표 상태");
-      $("#filter").options[0].textContent="전체 상태";
-      $("#month").insertAdjacentHTML("afterend",'<select id="scope" aria-label="분야"><option value="">전체 분야</option>'+opts(scopeList(),scope)+'</select>'+
-        '<select id="category" aria-label="계정구분"><option value="">모든 계정구분</option>'+opts(categories,category)+'</select>');
-      $("#category").onchange=e=>{category=e.target.value;draw()};
-      if(businessOnly())$("#scope").disabled=true;
-      $("#scope").onchange=e=>{scope=e.target.value;draw()};
-    }
-    if(sch&&doneTasks().length){
+    const select=kinds;
+    $("#tools").innerHTML='<div class="actions"><select id="filter" aria-label="구분"><option value="">전체</option>'+opts(select,filter)+'</select><select id="month" aria-label="조회 월"><option value="">모든 달</option>'+opts(months,month)+'</select><input type="search" aria-label="검색" placeholder="제목·장소·분류 검색" id="search" value="'+esc(search)+'"><button class="primary" id="new">＋ 새 항목</button></div>';
+    if(doneTasks().length){
       const cleanup=document.createElement("button");
       cleanup.type="button";cleanup.textContent="완료 과제 "+doneTasks().length+"건 노션 휴지통으로 이동";
       cleanup.onclick=cleanTasks;
@@ -1059,20 +579,6 @@ const client = String.raw`async function start() {
     $("#info").textContent="노션에서 읽는 중…";
     try {
       const result=await request("list");
-      // Refresh the challenge without redrawing a user's search on every poll.
-      if(result.deviceView){
-        editChallenge=result.editChallenge;
-        delete result.editChallenge;
-        if(proof){
-          forgetOwner();
-          feedback("패스키를 확인할 수 없어 조회 전용으로 표시합니다.",true);
-        }
-      }else editChallenge=null;
-      if(!sch&&data&&(data.view!==result.view||data.readOnly!==result.readOnly||data.deviceView!==result.deviceView)){
-        filter=month=search=category=scope=view="";
-        pendingEdit=null;
-        $("#saved").replaceChildren();$("#list").replaceChildren();$("#tools").replaceChildren();
-      }
       if(JSON.stringify(result)!==JSON.stringify(data) || (calendar&&kst(new Date(updated).toISOString()).slice(0,10)!==today())){
         data=result;toolbar();draw();
       }
@@ -1080,15 +586,6 @@ const client = String.raw`async function start() {
       $("#info").className="up";
       $("#info").textContent="연결됨 · "+new Date(updated).toLocaleTimeString("ko-KR",{hour12:false,timeZone:"Asia/Seoul"})+" 기준";
     } catch(e){
-      if(!sch){
-        data=null;live=false;pendingEdit=null;
-        filter=month=search=category=scope=view="";
-        $("#tools").replaceChildren();$("#saved").replaceChildren();
-        if(!$("#list .lock")){
-          $("#list").replaceChildren();
-          loginLink();
-        }
-      }
       err(e.message+(data?" · 직전 조회 결과 표시 중":""));
     }
     finally {
@@ -1102,41 +599,27 @@ const client = String.raw`async function start() {
       const next=pendingEdit;pendingEdit=null;
       if(next && data && live) {
         const r=next.id?data.items.find(item=>item.id===next.id):null;
-        const group=next.pair?groupEntries(data.items).find(g=>g.rows.includes(r)):null;
-        if (next.id&&!r || next.pair&&(!group?.balanced || group.rows.length!==2)) err("기록이 변경됐습니다. 새 목록에서 선택하세요.");
-        else edit(r,group,next.preset);
+        if (next.id&&!r) err("기록이 변경됐습니다. 새 목록에서 선택하세요.");
+        else edit(r,next.preset);
       }
     }
   }
-  function edit(r,pair,preset={}){
-    if(reports || data?.readOnly || !live || completing || $("#edit").open)return;
-    if(busy){pendingEdit={id:r?.id,pair:!!pair,preset};return}
-    const dialog=$("#edit"),current=r||{},nonce=crypto.randomUUID();
-    const oldDate=sch?current.날짜:null;
+  function edit(r,preset={}){
+    if(!live || completing || $("#edit").open)return;
+    if(busy){pendingEdit={id:r?.id,preset};return}
+    const dialog=$("#edit"),current=r||{};
+    const oldDate=current.날짜;
     const kind=current.구분||preset.kind||filter||"일정";
     const label=(k,html,title=k)=>'<label>'+esc(title)+html+'</label>';
     const input=(k,v="",type="text",attrs="",title=k)=>label(k,'<input type="'+type+'" name="'+k+'" value="'+esc(v)+'" '+attrs+'>',title);
     const select=(k,v,arr=data.options[k],required=false)=>!arr?"":label(k,'<select name="'+k+'" '+(required?"required":"")+'><option value="">선택</option>'+opts(arr,v)+'</select>');
     const areaInput=k=>label(k,'<textarea name="'+k+'" rows="3" maxlength="2000">'+esc(current[k])+'</textarea>');
-    const cashInput=v=>input("금액",v,"number",'required min="1" step="1"');
     const dates=(k,x)=>input(k,kst(x).slice(0,10),"date")+input(k+" 시간",kst(x).slice(11),"time");
-    let body="";
-    if(sch){
-      body=input("제목",current.제목,"text",'required maxlength="2000"')+
+    const body=input("제목",current.제목,"text",'required maxlength="2000"')+
         '<div class="cols">'+select("구분",kind,kinds,true)+select("상태",current.상태||(kind==="루틴"?"반복":"예정"))+
         dates("시작",oldDate?.start||preset.date)+dates("종료",oldDate?.end)+select("분류",current.분류)+select("시급성",current.시급성)+'</div>'+
         input("장소",current.장소)+input("반복 조건",current["반복 조건"])+areaInput("메모");
-    } else if(pair){
-      body='<p>'+esc(pair.rows.map(account).join(" / "))+'</p>'+cashInput(pair.debit)+'<p>두 분개의 금액을 같은 값으로 바꿉니다. 처리 중 문제가 생기면 노션에서 양쪽 금액을 대조하세요.</p>';
-    } else if(r){
-      body='<p>'+esc([dateRange(r.거래일시),account(r),r.상태].join(" · "))+'</p>'+input("기록",r.기록,"text",'required maxlength="2000"')+areaInput("판단근거");
-    } else {
-      const accounts=data.accounts.map(a=>({id:a.id,title:(a.type||"미분류")+" · "+a.title}));
-      body=input("기록","","text",'required maxlength="2000"')+'<div class="cols">'+input("거래일",today(),"date","required")+cashInput("")+
-        select("차변",null,accounts,true)+select("대변",null,accounts,true)+
-        select("생활사업",null,data.options.생활사업,true)+select("현금흐름",null,data.options.현금흐름,true)+'</div><p class="hint">거래일과 같은 결산월에 두 분개를 ‘확인필요’로 만듭니다. 노션에서 증빙과 현금성 여부를 대조한 뒤 확정하세요.</p>';
-    }
-    dialog.innerHTML='<form><div class="head"><h2>'+(pair?"전표 금액 수정":r?"기록 수정":sch?"새 항목":"새 전표")+'</h2><button type="button" id="close">닫기</button></div>'+body+'<p id="issue" class="error" role="alert"></p><div class="head">'+(r?link(r):'<small>노션 원본에 기록됩니다.</small>')+'<button class="primary" type="submit">노션에 저장</button></div></form>';
+    dialog.innerHTML='<form><div class="head"><h2>'+(r?"기록 수정":"새 항목")+'</h2><button type="button" id="close">닫기</button></div>'+body+'<p id="issue" class="error" role="alert"></p><div class="head">'+(r?link(r):'<small>노션 원본에 기록됩니다.</small>')+'<button class="primary" type="submit">노션에 저장</button></div></form>';
     const form=dialog.querySelector("form"), init=Object.fromEntries(new FormData(form));
     const close=$("#close"),submit=form.querySelector("button[type=submit]");
     close.onclick=()=>dialog.close();
@@ -1149,18 +632,14 @@ const client = String.raw`async function start() {
       const f=Object.fromEntries(new FormData(form));
       const warn=x=>{$("#issue").textContent=x};
       let op=r?"edit":"create",params={};
-      if(pair){
-        if(+f.금액===pair.debit)return warn("금액이 그대로입니다.");
-        op="amount";params={ref:r.전표번호,value:+f.금액,rows:pair.rows.map(({id,v,차변,대변})=>({id,v,차변,대변}))};
-      } else if(sch||r){
         const changes={},previous={};
-        const names=sch?["제목","분류","상태","시급성","구분","장소","반복 조건","메모"]:["기록","판단근거"];
+        const names=["제목","분류","상태","시급성","구분","장소","반복 조건","메모"];
         for(const k of names){
           if(k in f && (r?init[k]!==f[k]:!!f[k])){
             changes[k]=f[k];if(r)previous[k]=r[k];
           }
         }
-        if(sch && ((!r&&f.시작)||["시작","종료","시작 시간","종료 시간"].some(k=>init[k]!==f[k]))){
+        if(((!r&&f.시작)||["시작","종료","시작 시간","종료 시간"].some(k=>init[k]!==f[k]))){
           if(!f.시작&&(f.종료||f["시작 시간"]||f["종료 시간"]))return warn("시작 날짜를 정하세요.");
           if(f["종료 시간"]&&!f.종료) f.종료=f.시작;
           if(f.종료&&!!f["시작 시간"]!==!!f["종료 시간"])return warn("시작과 종료 시간을 모두 채우거나 둘 다 비워 주세요.");
@@ -1170,18 +649,12 @@ const client = String.raw`async function start() {
         }
         if(!Object.keys(changes).length)return warn("변경된 항목이 없습니다.");
         params={id:r?.id,v:r?.v,changes,previous};
-      } else {
-        const m=data.months.find(a=>a.title===f.거래일.slice(0,7));
-        if(!m)return warn("해당 결산월을 먼저 노션에 추가하세요.");
-        if(f.차변===f.대변)return warn("차변과 대변은 다른 계정을 선택하세요.");
-        params={nonce,title:f.기록,date:{start:f.거래일},debit:f.차변,credit:f.대변,value:+f.금액,month:m.id,scope:f.생활사업,flow:f.현금흐름};
-      }
       busy=true;submit.disabled=close.disabled=true;submit.textContent="저장 중…";warn("");
       try {
         const result=await request(op,params);
-        if(sch&&calendar&&params.changes.날짜?.start)calMonth=params.changes.날짜.start.slice(0,7);
-        if(sch)statusFilter="all";
-        dialog.close();busy=false;filter="";month="";search="";scope="";category="";data=null;
+        if(calendar&&params.changes.날짜?.start)calMonth=params.changes.날짜.start.slice(0,7);
+        statusFilter="all";
+        dialog.close();busy=false;filter="";month="";search="";data=null;
         $("#list").replaceChildren();$("#tools").replaceChildren();
         if(result.trashed===false)feedback("완료 과제의 휴지통 이동을 확인하지 못했습니다. 새로고침 후 확인하세요.",true);
         else feedback(result.trashed?"완료한 과제를 노션 휴지통으로 옮겼습니다.":"노션에 저장했습니다.");
@@ -1194,10 +667,10 @@ const client = String.raw`async function start() {
   $("#list").onclick=e=>{
     const b=e.target.closest("button");
     if(!b||!data)return;
-    if(sch){
+    {
       if(b.dataset.complete)return complete(data.items.find(x=>x.id===b.dataset.complete));
-      if(b.dataset.date)return edit(null,null,{date:b.dataset.date,kind:"일정"});
-      if(b.dataset.kind)return edit(null,null,{kind:b.dataset.kind});
+      if(b.dataset.date)return edit(null,{date:b.dataset.date,kind:"일정"});
+      if(b.dataset.kind)return edit(null,{kind:b.dataset.kind});
       if(b.dataset.delta!==undefined){
         const delta=Number(b.dataset.delta);
         calMonth=delta?moveMonth(calMonth,delta):today().slice(0,7);
@@ -1212,8 +685,8 @@ const client = String.raw`async function start() {
         draw();$("#list [data-more='"+d+"']").focus({preventScroll:true});return;
       }
     }
-    const r=data.items.find(x=>x.id===(b.dataset.id||b.dataset.pair));
-    if(r) edit(r,b.dataset.pair?groupEntries(data.items).find(g=>g.rows.includes(r)):null);
+    const r=data.items.find(x=>x.id===b.dataset.id);
+    if(r) edit(r);
   };
   $("#refresh").onclick=()=>load(true);
   const check=()=>{if(live&&!document.hidden&&Date.now()-updated>15000)load()};
@@ -1229,16 +702,12 @@ export default {
     const url=new URL(req.url);
     const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow, noarchive","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://leeandlee0713.github.io"};
     const send=(body,status=200,type="application/json")=>new Response(type==="application/json"?JSON.stringify(body):body,{status,headers:{...headers,"Content-Type":type+"; charset=utf-8"}});
-    if(req.method==="GET"&&["/owner-register","/owner-passkey.js"].includes(url.pathname)){
-      headers["Content-Security-Policy"]="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
-      return passkeyPage(url,send);
-    }
-    if(req.method==="GET" && ["/schedule","/ledger","/disclosure"].includes(url.pathname)){
-      const title=url.pathname==="/schedule"?"일정목록":url.pathname==="/disclosure"?"공시자료":"재정장부";
+    if(req.method==="GET" && url.pathname==="/schedule"){
+      const title="일정목록";
       return send(markup.replace("__TITLE__",title),200,"text/html");
     }
     if(req.method==="GET"&&url.pathname==="/client.js")return send(client,200,"text/javascript");
-    if(req.method!=="POST" || !["/sync","/finance/sync"].includes(url.pathname))return send({},404);
+    if(req.method!=="POST" || url.pathname!=="/sync")return send({},404);
     if(req.headers.get("Origin")!==url.origin || req.headers.get("Content-Type")!=="application/json")return send({},403);
     if(Number(req.headers.get("Content-Length"))>48000)return send({},413);
     const trace={step:"인증"};
@@ -1247,18 +716,8 @@ export default {
       const device=body.length<=48000&&await authorized(req,env,body);
       if(!device)return send({},403);
       const q=JSON.parse(body);
-      if((q?.area==="schedule")!==(url.pathname==="/sync"))return send({},403);
-      let role="schedule";
-      if(q?.area!=="schedule"){
-        if(env.OWNER_PASSKEY){
-          if(await verifyOwner(req,env,device))role="owner";
-          else if(isLedgerList(q))role="device";
-          else return send(await issueChallenge(env,url.origin,device),401);
-        }else role=await financeIdentity(req,env,device);
-      }
-      if(!role)return send({},403);
-      const result=await handle(env,q,role,trace);
-      if(role==="device")result.editChallenge=await issueChallenge(env,url.origin,device);
+      if(q?.area!=="schedule")return send({},403);
+      const result=await handle(env,q,trace);
       return send(result);
     } catch(e) {
       return e.known?send({error:e.message},e.status):send({error:"연결 오류 · "+trace.step+" ("+(e instanceof SyntaxError?"형식":e instanceof TypeError?"처리":"통신")+")"},502);

@@ -2,17 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   calendarCells,
-  categoryTotals,
   formatWon,
   importPreview,
   mergeRecords,
-  monthSummary,
-  monthlySeries,
-  nextLedgerId,
   nextScheduleId,
-  normalizeLedger,
   normalizeSchedule,
-  parseAmount,
   parseDelimited,
   shiftMonth,
   timeShare,
@@ -30,19 +24,13 @@ function memoryStorage() {
   };
 }
 
-test("id 발급은 같은 날짜·같은 달 안에서 이어진다", () => {
+test("id 발급은 같은 날짜 안에서 이어진다", () => {
   const sched = [{ id: "SCH-20261218-01" }, { id: "SCH-20261218-03" }, { id: "SCH-20261219-01" }];
   assert.equal(nextScheduleId(sched, "2026-12-18"), "SCH-20261218-04");
   assert.equal(nextScheduleId(sched, "2026-12-20"), "SCH-20261220-01");
-  assert.equal(nextLedgerId([{ id: "FIN-202612-009" }], "2026-12-31"), "FIN-202612-010");
-  assert.equal(nextLedgerId([{ id: "FIN-202612-009" }], "2027-01-02"), "FIN-202701-001");
 });
 
-test("금액 표기를 정수 원으로 읽는다", () => {
-  assert.equal(parseAmount("₩1,300"), 1300);
-  assert.equal(parseAmount("150000원"), 150000);
-  assert.equal(parseAmount("-5,000"), -5000);
-  assert.ok(Number.isNaN(parseAmount("약 3천원")));
+test("영업 예상 금액을 원으로 표시한다", () => {
   assert.equal(formatWon(1234567), "₩1,234,567");
   assert.equal(formatWon(-900), "-₩900");
 });
@@ -56,27 +44,17 @@ test("일정 검증: 한글 상태, 날짜 표기, 잘못된 값", () => {
   assert.ok(!normalizeSchedule({ title: "x", date: "2026-12-18", status: "보류" }).ok);
 });
 
-test("장부 검증: 구분 별칭, 음수 금액은 지출로 본다", () => {
-  const a = normalizeLedger({ date: "2026-12-01", type: "지출", item: "도메인", amount: "1,300" });
-  assert.ok(a.ok);
-  assert.equal(a.value.type, "expense");
-  const b = normalizeLedger({ date: "2026-12-01", item: "환불", amount: "-2000" });
-  assert.deepEqual([b.ok, b.value.type, b.value.amount], [true, "expense", 2000]);
-  assert.ok(!normalizeLedger({ date: "2026-12-01", item: "x", amount: "1000" }).ok);
-  assert.ok(!normalizeLedger({ date: "2026-12-01", type: "수입", item: "x", amount: "많음" }).ok);
-});
-
 test("병합: 새 id 발급, 중복은 선택에 따라 덮어쓰거나 건너뛴다", () => {
-  const existing = [{ id: "FIN-202612-001", date: "2026-12-01", amount: 1 }];
+  const existing = [{ id: "SCH-20261201-01", date: "2026-12-01", amount: 1 }];
   const incoming = [
-    { id: "FIN-202612-001", date: "2026-12-01", amount: 2 },
+    { id: "SCH-20261201-01", date: "2026-12-01", amount: 2 },
     { id: "", date: "2026-12-05", amount: 3 },
   ];
-  const skip = mergeRecords("ledger", existing, incoming);
+  const skip = mergeRecords("schedules", existing, incoming);
   assert.deepEqual([skip.added, skip.updated, skip.skipped], [1, 0, 1]);
   assert.equal(skip.list[0].amount, 1);
-  assert.equal(skip.list[1].id, "FIN-202612-002");
-  const over = mergeRecords("ledger", existing, incoming, { overwrite: true });
+  assert.equal(skip.list[1].id, "SCH-20261205-01");
+  const over = mergeRecords("schedules", existing, incoming, { overwrite: true });
   assert.deepEqual([over.added, over.updated, over.list[0].amount], [1, 1, 2]);
   assert.equal(existing[0].amount, 1, "원본은 바뀌지 않는다");
 });
@@ -94,19 +72,19 @@ test("붙여넣기: 마크다운 표, CSV, JSON, 탭 구분", () => {
   assert.deepEqual([p1.format, p1.valid.length, p1.invalid.length], ["마크다운 표", 1, 1]);
   assert.equal(p1.valid[0].status, "todo");
 
-  const csv = `날짜,구분,분류,항목,금액\n2026-12-01,지출,인프라,"도메인, 월 환산","1,300"`;
-  const p2 = importPreview(csv, "ledger");
+  const csv = `날짜,제목\n2026-12-01,"도메인, 검토"`;
+  const p2 = importPreview(csv, "schedules");
   assert.equal(p2.format, "CSV");
-  assert.deepEqual([p2.valid[0].item, p2.valid[0].amount], ["도메인, 월 환산", 1300]);
+  assert.equal(p2.valid[0].title, "도메인, 검토");
 
-  const json = JSON.stringify({ ledger: [{ date: "2026-12-02", type: "income", item: "대행", amount: 5000 }] });
-  assert.equal(importPreview(json, "ledger").valid.length, 1);
-  assert.equal(importPreview("```json\n[]\n```", "ledger").valid.length, 0);
+  const json = JSON.stringify({ schedules: [{ date: "2026-12-02", title: "미팅" }] });
+  assert.equal(importPreview(json, "schedules").valid.length, 1);
+  assert.equal(importPreview("```json\n[]\n```", "schedules").valid.length, 0);
 
   const tsv = "제목\t날짜\n회의\t2026/12/20";
   const p4 = importPreview(tsv, "schedules");
   assert.deepEqual([p4.format, p4.valid[0].date], ["탭 구분", "2026-12-20"]);
-  assert.throws(() => importPreview("{깨진 json", "ledger"));
+  assert.throws(() => importPreview("{깨진 json", "schedules"));
 });
 
 test("내보낸 마크다운 표를 다시 가져오면 같은 내용이다", () => {
@@ -115,21 +93,6 @@ test("내보낸 마크다운 표를 다시 가져오면 같은 내용이다", ()
   ];
   const back = importPreview(toMarkdown("schedules", rows), "schedules");
   assert.deepEqual(back.valid, rows);
-});
-
-test("월 집계와 분류별 합계", () => {
-  const ledger = [
-    { date: "2026-11-30", type: "expense", category: "인프라", amount: 9999 },
-    { date: "2026-12-01", type: "expense", category: "인프라", amount: 1300 },
-    { date: "2026-12-03", type: "expense", category: "AI구독료", amount: 30000 },
-    { date: "2026-12-08", type: "income", category: "B2B대행", amount: 150000 },
-  ];
-  assert.deepEqual(monthSummary(ledger, "2026-12"), { income: 150000, expense: 31300, net: 118700, infra: 1300, count: 3 });
-  assert.deepEqual(monthlySeries(ledger).map((s) => s.ym), ["2026-11", "2026-12"]);
-  assert.deepEqual(categoryTotals(ledger.slice(1)), [
-    { category: "AI구독료", amount: 30000 },
-    { category: "인프라", amount: 1300 },
-  ]);
 });
 
 test("주 범위는 월요일 시작, 일요일과 연말도 맞다", () => {
@@ -163,16 +126,14 @@ test("저장소: 추가·수정·삭제·백업·복원", () => {
   assert.ok(!store.upsert("schedules", { title: "", date: "2026-12-18" }).ok);
   store.upsert("schedules", { id: a.value.id, title: "미팅 변경", date: "2026-12-18" });
   assert.deepEqual(store.list("schedules").map((s) => s.title), ["미팅 변경"]);
-  store.upsert("ledger", { date: "2026-12-01", type: "지출", item: "도메인", amount: 1300 });
   store.setPilotsWon(2);
 
   const backup = store.exportAll();
   const reopened = createStore(storage);
-  assert.equal(reopened.list("ledger")[0].id, "FIN-202612-001");
 
   reopened.remove("schedules", a.value.id);
   assert.equal(reopened.list("schedules").length, 0);
-  assert.deepEqual(reopened.restoreAll(backup), { schedules: 1, ledger: 1 });
+  assert.deepEqual(reopened.restoreAll(backup), { schedules: 1 });
   assert.equal(reopened.state.pilotsWon, 2);
   reopened.clear();
   assert.equal(storage.getItem(STORAGE_KEY), null);
@@ -181,14 +142,12 @@ test("저장소: 추가·수정·삭제·백업·복원", () => {
 test("저장소: 깨진 저장값이 있어도 빈 상태로 시작한다", () => {
   const storage = memoryStorage();
   storage.setItem(STORAGE_KEY, "{broken");
-  assert.deepEqual(createStore(storage).list("ledger"), []);
+  assert.deepEqual(createStore(storage).list("schedules"), []);
 });
 
 test("샘플 데이터는 모두 검증을 통과한다", async () => {
   const { readFile } = await import("node:fs/promises");
   const sample = JSON.parse(await readFile(new URL("../data/sample.json", import.meta.url), "utf8"));
   assert.equal(sample.schedules.length, 5);
-  assert.equal(sample.ledger.length, 10);
   for (const s of sample.schedules) assert.deepEqual(normalizeSchedule(s).errors, []);
-  for (const e of sample.ledger) assert.deepEqual(normalizeLedger(e).errors, []);
 });

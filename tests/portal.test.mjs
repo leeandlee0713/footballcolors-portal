@@ -99,7 +99,7 @@ test('the COO reviews direct reports without adding a department or a second app
  assert.equal(p.reviewer,company.executive.name);
  assert.match(roleInstructions(direct,p),/운영부사장 직속 경영관리 담당 정수빈 대리/);
  const today='2026-12-13',store=createStore(memoryStorage());
- const tasks=[0,1,3].map(stage=>({title:'내부 보고',date:today,id:'finance-'+stage,stage,team:4,worker:0,flow:'specialist',log:[],replies:[],amount:0}));
+ const tasks=[0,1,3].map(stage=>({title:'내부 보고',date:today,id:'direct-'+stage,stage,team:4,worker:0,flow:'specialist',log:[],replies:[],amount:0}));
  assert.equal(taskStaff(direct,tasks[0]),p);
  assert.equal(taskStaff(direct,tasks[1]).name,'한지훈');
  assert.equal(taskStaff(direct,tasks[1]).model,'GPT');
@@ -199,4 +199,34 @@ test('operations lead, workload distribution and briefing privacy',async()=>{
  assert.equal(plan.meetings.length,2);assert(plan.meetings.every(s=>s.conflict));
  assert(!briefing(plan,company).includes('비공개'));
  const optIn=briefing(plan,company,true);assert(optIn.includes(task.title));assert(!optIn.includes(meeting.title));assert(!optIn.includes(meeting.notes));
+});
+
+test('retired records disappear on load, restore and unlock without losing unrelated records',async()=>{
+ const storage=memoryStorage();
+ const row={title:'계약',stage:0,id:'D-1',team:1,log:[],replies:[],date:'2026-12-12',amount:50};
+ const old=JSON.stringify({version:2,ledger:[{item:'discard-me'}],schedules:[
+   {id:'SCH-20261222-01',title:'12월 재정장부 마감',notes:'샘플'},
+   {id:'SCH-20261212-01',title:'회의',date:row.date}
+ ],docs:[row,{...row,id:'D-2',type:'지출결의서'},{...row,id:'D-3',fin:'FIN-202612-001'}],tasks:[row],deals:[row],pilotsWon:1});
+ const check=text=>{
+  const data=JSON.parse(text);
+  assert.equal(data.version,3);
+  assert(!('ledger' in data));
+  assert.equal(data.pilotsWon,1);
+  assert.deepEqual(data.schedules.map(x=>x.title),['회의']);
+  for(const kind of ['tasks','docs','deals'])assert.deepEqual(data[kind],[row]);
+ };
+ storage.setItem(STORAGE_KEY,old);
+ const store=createStore(storage);
+ check(storage.getItem(STORAGE_KEY));
+ store.restoreAll(old);
+ check(store.exportAll());
+ const box=vault(storage,()=>assert.fail('save failed'));
+ await box.enable('fixture',old);
+ await box.close();
+ await box.unlock('fixture');
+ check(createStore(box).exportAll());
+ assert(await box.close());
+ await box.unlock('fixture');
+ check(box.getItem(STORAGE_KEY));
 });
