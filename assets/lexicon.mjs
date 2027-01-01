@@ -43,7 +43,7 @@ export async function mountLexicon(root,{esc,link,label}){
   let courses;
   try{
     courses=await Promise.all(['work','biz'].map(async track=>{
-      const response=await fetch('data/'+track+'.json?v=lex1');
+      const response=await fetch('data/'+track+'.json?v=office9');
       if(!response.ok)throw Error('Dictionary unavailable');
       return makeCourse(await response.json(),track);
     }));
@@ -65,7 +65,7 @@ export async function mountLexicon(root,{esc,link,label}){
   }
   let track=0,mode='unit',quiz=null;
   root.innerHTML=`<div class="lx-tabs" role="group" aria-label="사전 선택">${names.map((n,i)=>`<button type="button" data-lx="tab" data-n="${i}"><span>${n}</span><small></small><i></i></button>`).join('')}</div>
-    <div class="lx-tools"><input type="search" id="lex-search" aria-label="용어 검색" placeholder="두 사전에서 검색  ·  결재, 손익분기점, KPI …" autocomplete="off">
+    <div class="lx-tools"><input type="search" id="lex-search" aria-label="용어 검색" placeholder="두 사전에서 검색  ·  결재, 조직도, KPI …" autocomplete="off">
     <div class="lx-modes" role="group" aria-label="찾아보기"></div></div>
     <div class="lx-contents" tabindex="-1"></div>
     <p class="lx-save"></p>`;

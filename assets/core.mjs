@@ -2,7 +2,6 @@
 // 브라우저와 node --test 양쪽에서 그대로 불러 쓴다.
 
 export const SCHEDULE_FIELDS = ["id", "title", "date", "time", "category", "owner", "priority", "status", "notes"];
-export const LEDGER_FIELDS = ["id", "date", "type", "category", "item", "amount", "paymentMethod", "project", "memo"];
 
 export const FIELD_LABELS = {
   id: "ID",
@@ -14,16 +13,9 @@ export const FIELD_LABELS = {
   priority: "우선순위",
   status: "상태",
   notes: "메모",
-  type: "구분",
-  item: "항목",
-  amount: "금액",
-  paymentMethod: "결제수단",
-  project: "프로젝트",
-  memo: "메모",
 };
 
 export const STATUS_LABELS = { todo: "예정", doing: "진행중", done: "완료" };
-export const TYPE_LABELS = { income: "수입", expense: "지출" };
 
 const HEADER_ALIASES = {
   id: "id",
@@ -50,24 +42,7 @@ const HEADER_ALIASES = {
   notes: "notes",
   note: "notes",
   비고: "notes",
-  type: "type",
-  구분: "type",
-  유형: "type",
-  item: "item",
-  항목: "item",
-  내역: "item",
-  내용: "item",
-  amount: "amount",
-  금액: "amount",
-  paymentmethod: "paymentMethod",
-  payment: "paymentMethod",
-  결제수단: "paymentMethod",
-  결제: "paymentMethod",
-  project: "project",
-  프로젝트: "project",
-  사업: "project",
-  memo: "memo",
-  메모: "memo",
+  메모: "notes",
 };
 
 const STATUS_ALIASES = {
@@ -79,17 +54,6 @@ const STATUS_ALIASES = {
   진행: "doing",
   done: "done",
   완료: "done",
-};
-
-const TYPE_ALIASES = {
-  income: "income",
-  수입: "income",
-  매출: "income",
-  입금: "income",
-  expense: "expense",
-  지출: "expense",
-  비용: "expense",
-  출금: "expense",
 };
 
 const pad = (n, width = 2) => String(n).padStart(width, "0");
@@ -116,14 +80,6 @@ export function normalizeDate(v) {
   if (!m) m = /^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일$/.exec(s);
   if (!m) return s;
   return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
-}
-
-/** "₩1,300", "1300원", "-5,000" 같은 표기를 정수(원)로 바꾼다. 해석할 수 없으면 NaN. */
-export function parseAmount(v) {
-  if (typeof v === "number") return Number.isFinite(v) ? Math.round(v) : NaN;
-  const s = clean(v).replace(/[₩,\s원]/g, "");
-  if (!/^[-+]?\d+(\.\d+)?$/.test(s)) return NaN;
-  return Math.round(Number(s));
 }
 
 export function formatWon(n) {
@@ -153,32 +109,7 @@ export function normalizeSchedule(raw) {
   return { ok: errors.length === 0, value, errors };
 }
 
-export function normalizeLedger(raw) {
-  const errors = [];
-  let amount = parseAmount(raw.amount);
-  let type = TYPE_ALIASES[clean(raw.type).toLowerCase()] || "";
-  // 구분이 비어 있으면 금액 부호로 추정한다.
-  if (!type && !clean(raw.type) && Number.isFinite(amount)) type = amount < 0 ? "expense" : "";
-  if (Number.isFinite(amount)) amount = Math.abs(amount);
-  const value = {
-    id: clean(raw.id),
-    date: normalizeDate(raw.date),
-    type,
-    category: clean(raw.category) || "기타",
-    item: clean(raw.item ?? raw.title),
-    amount,
-    paymentMethod: clean(raw.paymentMethod),
-    project: clean(raw.project) || "전사공통",
-    memo: clean(raw.memo ?? raw.notes),
-  };
-  if (!isValidDate(value.date)) errors.push(`날짜를 읽을 수 없습니다: "${clean(raw.date)}"`);
-  if (!value.type) errors.push(`구분은 수입 또는 지출입니다: "${clean(raw.type)}"`);
-  if (!value.item) errors.push("항목이 없습니다");
-  if (!Number.isFinite(value.amount)) errors.push(`금액을 읽을 수 없습니다: "${clean(raw.amount)}"`);
-  return { ok: errors.length === 0, value, errors };
-}
-
-export const normalizers = { schedules: normalizeSchedule, ledger: normalizeLedger };
+export const normalizers = { schedules: normalizeSchedule };
 
 function nextSeq(list, prefix, width) {
   let max = 0;
@@ -196,12 +127,7 @@ export function nextScheduleId(list, date) {
   return nextSeq(list, `SCH-${date.replaceAll("-", "")}-`, 2);
 }
 
-/** FIN-YYYYMM-NNN */
-export function nextLedgerId(list, date) {
-  return nextSeq(list, `FIN-${date.slice(0, 7).replace("-", "")}-`, 3);
-}
-
-export const idIssuers = { schedules: nextScheduleId, ledger: nextLedgerId };
+export const idIssuers = { schedules: nextScheduleId };
 
 export function sortById(list) {
   return [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -337,13 +263,12 @@ export function importPreview(text, kind) {
 const mdCell = (v) => clean(v).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 
 export function toMarkdown(kind, rows) {
-  const fields = kind === "schedules" ? SCHEDULE_FIELDS : LEDGER_FIELDS;
+  const fields = SCHEDULE_FIELDS;
   const head = `| ${fields.map((f) => FIELD_LABELS[f]).join(" | ")} |`;
   const rule = `| ${fields.map(() => "---").join(" | ")} |`;
   const body = rows.map((r) => {
     const cells = fields.map((f) => {
       if (f === "status") return STATUS_LABELS[r.status] || r.status;
-      if (f === "type") return TYPE_LABELS[r.type] || r.type;
       return mdCell(r[f]);
     });
     return `| ${cells.join(" | ")} |`;
@@ -356,40 +281,6 @@ export function toJson(rows) {
 }
 
 /* ── 집계 ───────────────────────────────────────────────── */
-
-export function monthSummary(ledger, ym, infraCategory = "인프라") {
-  const out = { income: 0, expense: 0, net: 0, infra: 0, count: 0 };
-  for (const e of ledger) {
-    if (!e.date.startsWith(ym)) continue;
-    out.count += 1;
-    if (e.type === "income") out.income += e.amount;
-    else {
-      out.expense += e.amount;
-      if (e.category === infraCategory) out.infra += e.amount;
-    }
-  }
-  out.net = out.income - out.expense;
-  return out;
-}
-
-/** 거래가 있는 달을 오름차순으로 돌려준다. */
-export function ledgerMonths(ledger) {
-  return [...new Set(ledger.map((e) => e.date.slice(0, 7)))].sort();
-}
-
-export function monthlySeries(ledger) {
-  return ledgerMonths(ledger).map((ym) => ({ ym, ...monthSummary(ledger, ym) }));
-}
-
-/** 지출을 카테고리별로 합산해 큰 순서로 돌려준다. */
-export function categoryTotals(entries, type = "expense") {
-  const map = new Map();
-  for (const e of entries) {
-    if (e.type !== type) continue;
-    map.set(e.category, (map.get(e.category) || 0) + e.amount);
-  }
-  return [...map.entries()].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount);
-}
 
 /** 월요일에 시작하는 주의 시작일과 마지막 날(YYYY-MM-DD). */
 export function weekRange(today) {

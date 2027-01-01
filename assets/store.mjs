@@ -1,26 +1,41 @@
-// 일정·재정장부 저장소. 데이터는 이 브라우저의 localStorage에만 있고 서버나 저장소로 올라가지 않는다.
-import { idIssuers, mergeRecords, normalizers, sortById } from "./core.mjs";
+// 포털 저장소. 데이터는 이 브라우저의 localStorage에만 있고 서버나 저장소로 올라가지 않는다.
+import { idIssuers, mergeRecords, normalizers, sortById } from "./core.mjs?v=office9";
 
 export const STORAGE_KEY = "fc-portal:v1";
-const EMPTY = { version: 2, tasks: [], deals: [], docs: [], schedules: [], ledger: [], pilotsWon: 0, updatedAt: null };
+const EMPTY = { version: 3, tasks: [], deals: [], docs: [], schedules: [], pilotsWon: 0, updatedAt: null };
+
+// 기존 기기와 과거 백업에서 폐지한 데이터만 제외한다. 일반 업무의 자유 입력 내용은 유지한다.
+function discardRetiredRecords(data) {
+  let changed = Object.hasOwn(data, "ledger");
+  delete data.ledger;
+  for (const [kind, retired] of [
+    ["docs", row => row?.type === "지출결의서" || /^FIN-\d{6}-\d+$/.test(row?.fin)],
+    ["schedules", row => row?.id === "SCH-20261222-01" && row.title === "12월 재정장부 마감" && row.notes === "샘플"],
+  ]) {
+    if (!Array.isArray(data[kind])) continue;
+    const kept = data[kind].filter(row => !retired(row));
+    if (kept.length !== data[kind].length) {
+      data[kind] = kept;
+      changed = true;
+    }
+  }
+  return changed;
+}
 
 export function createStore(storage) {
   let state = load();
 
   function load() {
-    try {
-      const raw = storage.getItem(STORAGE_KEY);
-      if (!raw) return structuredClone(EMPTY);
-      const data = JSON.parse(raw);
-      return {
-        ...structuredClone(EMPTY),
-        ...data,
-        schedules: Array.isArray(data.schedules) ? data.schedules : [],
-        ledger: Array.isArray(data.ledger) ? data.ledger : [],
-      };
-    } catch {
-      return structuredClone(EMPTY);
-    }
+    let data;
+    try { data = JSON.parse(storage.getItem(STORAGE_KEY)); } catch {}
+    if (!data || typeof data !== "object" || data.fcEncrypted || Array.isArray(data)) return structuredClone(EMPTY);
+    const changed = discardRetiredRecords(data);
+    const clean = {
+      ...structuredClone(EMPTY), ...data, version: 3,
+      schedules: Array.isArray(data.schedules) ? data.schedules : [],
+    };
+    if (changed) storage.setItem(STORAGE_KEY, JSON.stringify(clean));
+    return clean;
   }
 
   function save() {
@@ -60,7 +75,7 @@ export function createStore(storage) {
       return merged;
     },
     workspace(patch) {
-      for(const kind of ["tasks","deals","docs","ledger"]) if(Array.isArray(patch[kind])) state[kind]=patch[kind];
+      for(const kind of ["tasks","deals","docs"]) if(Array.isArray(patch[kind])) state[kind]=patch[kind];
       save();
     },
     setPilotsWon(n) {
@@ -71,11 +86,10 @@ export function createStore(storage) {
     exportAll() {
       return JSON.stringify(
         {
-          version: 2, tasks: state.tasks, deals: state.deals, docs: state.docs,
+          version: 3, tasks: state.tasks, deals: state.deals, docs: state.docs,
           exportedAt: new Date().toISOString(),
           pilotsWon: state.pilotsWon,
           schedules: sortById(state.schedules),
-          ledger: sortById(state.ledger),
         },
         null,
         2,
@@ -84,7 +98,8 @@ export function createStore(storage) {
     /** 백업 파일로 전체를 바꾼다. 검증을 통과한 행만 받는다. */
     restoreAll(text) {
       const data = JSON.parse(text);
-      if(!Array.isArray(data.schedules)||!Array.isArray(data.ledger)||![1,2].includes(data.version))throw Error("형식 오류");
+      discardRetiredRecords(data);
+      if(!Array.isArray(data.schedules)||![1,2,3].includes(data.version))throw Error("형식 오류");
       const extra={};
       for(const kind of ["tasks","deals","docs"]){
         const rows = data.version===1 ? [] : data[kind];
@@ -96,15 +111,14 @@ export function createStore(storage) {
           .map((r) => normalizers[kind](r))
           .filter((c) => c.ok && c.value.id)
           .map((c) => c.value);
-      if(pick("schedules").length!==data.schedules.length||pick("ledger").length!==data.ledger.length)throw Error("레코드 오류");
+      if(pick("schedules").length!==data.schedules.length)throw Error("레코드 오류");
       state = {
         ...structuredClone(EMPTY), ...extra,
         schedules: sortById(pick("schedules")),
-        ledger: sortById(pick("ledger")),
         pilotsWon: Math.max(0, Math.round(Number(data.pilotsWon) || 0)),
       };
       save();
-      return { schedules: state.schedules.length, ledger: state.ledger.length };
+      return { schedules: state.schedules.length };
     },
     clear() {
       state = structuredClone(EMPTY);
